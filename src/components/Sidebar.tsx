@@ -150,10 +150,10 @@ export function Sidebar({
               <AppLogo className="h-9 w-9 shrink-0 drop-shadow-[0_2px_10px_rgba(255,59,154,0.35)]" />
               <div className="min-w-0">
                 <h1 className="truncate text-[14px] font-bold leading-tight text-[#f3effa]">
-                  Leonida 100% Route
+                  A Long Road
                 </h1>
                 <p className="truncate text-[10.5px] text-[#a89bc0]">
-                  Interactive Map &amp; Fastest Guide
+                  GTA VI 100% Map &amp; Fastest Route
                 </p>
               </div>
             </div>

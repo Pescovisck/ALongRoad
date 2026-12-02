@@ -16,14 +16,14 @@ export function AboutDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[min(92vw,640px)]">
         <DialogHeader>
-          <DialogTitle>About Leonida 100% Route &amp; Map</DialogTitle>
+          <DialogTitle>About A Long Road</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-3 text-xs leading-relaxed text-[#d4cae6]">
           <p>
-            A step-by-step <strong>Fastest Route to 100%</strong> planner built
-            on top of a full interactive map of Leonida for{' '}
-            <em>Grand Theft Auto VI</em>.
+            <strong>A Long Road</strong> is a step-by-step{' '}
+            <strong>Fastest Route to 100%</strong> planner built on top of a full
+            interactive map of Leonida for <em>Grand Theft Auto VI</em>.
           </p>
 
           <div>

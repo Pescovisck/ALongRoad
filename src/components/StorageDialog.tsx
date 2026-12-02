@@ -55,7 +55,7 @@ export function StorageDialog({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gtavi-100-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `a-long-road-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setFeedback({ kind: 'success', msg: 'Downloaded backup .json file.' });
