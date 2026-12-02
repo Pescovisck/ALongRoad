@@ -1,6 +1,6 @@
 # A Long Road — GTA VI 100% Map, Checklist & Fastest Route
 
-**Live Site:** [https://pescovisck.github.io/GTAVI100/](https://pescovisck.github.io/GTAVI100/)
+**Live Site:** [https://pescovisck.github.io/ALongRoad/](https://pescovisck.github.io/ALongRoad/)
 
 **A Long Road** is an interactive map of Leonida for *Grand Theft Auto VI* combined with a **step-by-step "Fastest Route to 100%"** planner, ordered Easter egg walkthroughs, and an official weight-matched 100% completion checklist.
 
