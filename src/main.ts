@@ -16,11 +16,16 @@ import {
   buildRequirementRoute,
 } from './routing/routeOptimizer';
 import {
+  computeProgress,
   createDefaultState,
   isMarkerCompleted,
   loadState,
+  mergeAppStates,
+  parseBackupJson,
   saveStateDebounced,
   saveStateImmediate,
+  serializeBackup,
+  summarizeStateStorage,
 } from './state/store';
 import type {
   ActiveRoute,
@@ -47,8 +52,96 @@ const lightboxDialog = document.getElementById('lightbox-dialog') as HTMLDialogE
 const lightboxImg = document.getElementById('lightbox-img') as HTMLImageElement;
 const lightboxCaption = document.getElementById('lightbox-caption')!;
 const aboutDialog = document.getElementById('about-dialog') as HTMLDialogElement;
+const storageDialog = document.getElementById('storage-dialog') as HTMLDialogElement;
+const storageStatsEl = document.getElementById('storage-stats')!;
+const storageFeedbackEl = document.getElementById('storage-feedback')!;
+const storagePasteInput = document.getElementById('storage-paste-input') as HTMLTextAreaElement;
+const storageFileInput = document.getElementById('storage-file-input') as HTMLInputElement;
+const storageDropzone = document.getElementById('storage-dropzone')!;
 
 let pendingCtxPoint: { x: number; y: number; lng: number; lat: number } | null = null;
+
+function renderStorageStats(): void {
+  const stats = summarizeStateStorage(state);
+  const snap = computeProgress(state, mapData);
+  const kb = (stats.bytes / 1024).toFixed(1);
+  storageStatsEl.innerHTML = `
+    <div class="storage-stat-box">
+      <span class="storage-stat-val">${snap.totalPercent.toFixed(1)}%</span>
+      <span class="storage-stat-lbl">Completion</span>
+    </div>
+    <div class="storage-stat-box">
+      <span class="storage-stat-val">${stats.missionsCount}</span>
+      <span class="storage-stat-lbl">Missions</span>
+    </div>
+    <div class="storage-stat-box">
+      <span class="storage-stat-val">${stats.markersCount}</span>
+      <span class="storage-stat-lbl">Markers</span>
+    </div>
+    <div class="storage-stat-box">
+      <span class="storage-stat-val">${kb} KB</span>
+      <span class="storage-stat-lbl">${stats.pinsCount} Pin(s)</span>
+    </div>
+  `;
+}
+
+function setStorageFeedback(kind: 'success' | 'error' | null, msg = ''): void {
+  if (!kind) {
+    storageFeedbackEl.hidden = true;
+    storageFeedbackEl.className = 'storage-feedback';
+    storageFeedbackEl.textContent = '';
+    return;
+  }
+  storageFeedbackEl.hidden = false;
+  storageFeedbackEl.className = `storage-feedback ${kind === 'success' ? 'is-success' : 'is-error'}`;
+  storageFeedbackEl.textContent = msg;
+}
+
+function downloadBackupFile(): void {
+  const json = serializeBackup(state);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gtavi-100-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function applyImportedJson(rawText: string, mode: 'replace' | 'merge'): string {
+  const { state: parsedState } = parseBackupJson(rawText);
+  state = mode === 'merge' ? mergeAppStates(state, parsedState) : parsedState;
+  activeRoute = null;
+  saveStateImmediate(state);
+  if (mapData) {
+    mapCtrl.syncDistricts(mapData.districts, state.settings.showDistricts);
+  }
+  mapCtrl.setStyle(state.settings.mapStyle);
+  updateTilesetButtons(state.settings.mapStyle);
+  syncAll();
+  renderStorageStats();
+  const stats = summarizeStateStorage(state);
+  const snap = computeProgress(state, mapData);
+  const verb = mode === 'merge' ? 'Merged' : 'Restored';
+  return `${verb} backup: ${stats.missionsCount} missions, ${stats.markersCount} markers, ${stats.pinsCount} pins (${snap.totalPercent.toFixed(1)}% total).`;
+}
+
+function resetAllProgress(): boolean {
+  if (!window.confirm('Reset all 100% completion progress, missions, and pins?')) {
+    return false;
+  }
+  state = createDefaultState();
+  activeRoute = null;
+  saveStateImmediate(state);
+  if (mapData) {
+    mapCtrl.syncDistricts(mapData.districts, state.settings.showDistricts);
+  }
+  mapCtrl.setStyle(state.settings.mapStyle);
+  updateTilesetButtons(state.settings.mapStyle);
+  syncAll();
+  renderStorageStats();
+  return true;
+}
 
 function syncAll(): void {
   saveStateDebounced(state);
@@ -60,6 +153,9 @@ function syncAll(): void {
   mapCtrl.syncStartPoint(state.settings.customStart);
   sidebarUI.render(state, mapData, activeRoute);
   stepHudUI.render(activeRoute, state, mapData);
+  if (storageDialog.open) {
+    renderStorageStats();
+  }
 }
 
 function getStartPoint(override?: { x: number; y: number; label?: string } | null) {
@@ -432,51 +528,20 @@ const sidebarUI = new SidebarUI('sidebar-content', {
     );
   },
   onExportBackup: () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `gtavi-100-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBackupFile();
+    showTransientNotice('Backup JSON downloaded!');
   },
   onImportBackup: async (file) => {
     try {
       const txt = await file.text();
-      const parsed = JSON.parse(txt) as Partial<AppState>;
-      const def = createDefaultState();
-      state = {
-        ...def,
-        ...parsed,
-        settings: { ...def.settings, ...(parsed.settings || {}) },
-      };
-      saveStateImmediate(state);
-      if (mapData) {
-        mapCtrl.syncDistricts(mapData.districts, state.settings.showDistricts);
-      }
-      mapCtrl.setStyle(state.settings.mapStyle);
-      updateTilesetButtons(state.settings.mapStyle);
-      syncAll();
-      showTransientNotice('Backup imported successfully!');
-    } catch {
-      showTransientNotice('Invalid backup JSON file.');
+      const summary = applyImportedJson(txt, 'replace');
+      showTransientNotice(summary);
+    } catch (err) {
+      showTransientNotice(err instanceof Error ? err.message : 'Invalid backup JSON file.');
     }
   },
   onResetProgress: () => {
-    if (!window.confirm('Reset all 100% completion progress, missions, and pins?')) {
-      return;
-    }
-    state = createDefaultState();
-    activeRoute = null;
-    saveStateImmediate(state);
-    if (mapData) {
-      mapCtrl.syncDistricts(mapData.districts, state.settings.showDistricts);
-    }
-    mapCtrl.setStyle(state.settings.mapStyle);
-    updateTilesetButtons(state.settings.mapStyle);
-    syncAll();
+    resetAllProgress();
   },
   onStartRegionalSweep: (zoneId: ZoneId) => {
     if (!mapData) return;
@@ -587,6 +652,108 @@ updateTilesetButtons(state.settings.mapStyle);
 document.getElementById('open-about-btn')?.addEventListener('click', () => {
   aboutDialog.showModal();
 });
+document.getElementById('open-storage-btn')?.addEventListener('click', () => {
+  setStorageFeedback(null);
+  renderStorageStats();
+  storageDialog.showModal();
+});
+document.getElementById('storage-close-btn')?.addEventListener('click', () => {
+  storageDialog.close();
+});
+document.getElementById('storage-done-btn')?.addEventListener('click', () => {
+  storageDialog.close();
+});
+storageDialog.addEventListener('click', (e) => {
+  if (e.target === storageDialog) storageDialog.close();
+});
+
+function getSelectedImportMode(): 'replace' | 'merge' {
+  const checked = document.querySelector<HTMLInputElement>(
+    'input[name="storage-import-mode"]:checked'
+  );
+  return checked?.value === 'merge' ? 'merge' : 'replace';
+}
+
+document.getElementById('storage-download-btn')?.addEventListener('click', () => {
+  downloadBackupFile();
+  setStorageFeedback('success', 'Downloaded backup .json file.');
+});
+
+document.getElementById('storage-copy-btn')?.addEventListener('click', async () => {
+  const json = serializeBackup(state);
+  try {
+    await navigator.clipboard.writeText(json);
+    setStorageFeedback('success', 'Copied backup JSON to clipboard.');
+  } catch {
+    storagePasteInput.value = json;
+    storagePasteInput.focus();
+    storagePasteInput.select();
+    try {
+      document.execCommand('copy');
+      setStorageFeedback('success', 'Copied backup JSON (also placed in box below).');
+    } catch {
+      setStorageFeedback('success', 'Backup JSON placed in box below — copy it manually.');
+    }
+  }
+});
+
+async function handleStorageFile(file: File): Promise<void> {
+  try {
+    const txt = await file.text();
+    const summary = applyImportedJson(txt, getSelectedImportMode());
+    setStorageFeedback('success', summary);
+  } catch (err) {
+    setStorageFeedback(
+      'error',
+      err instanceof Error ? err.message : 'Invalid backup JSON file.'
+    );
+  }
+}
+
+storageFileInput.addEventListener('change', async () => {
+  const file = storageFileInput.files?.[0];
+  storageFileInput.value = '';
+  if (file) await handleStorageFile(file);
+});
+
+storageDropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  storageDropzone.classList.add('is-dragover');
+});
+storageDropzone.addEventListener('dragleave', () => {
+  storageDropzone.classList.remove('is-dragover');
+});
+storageDropzone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  storageDropzone.classList.remove('is-dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) await handleStorageFile(file);
+});
+
+document.getElementById('storage-paste-import-btn')?.addEventListener('click', () => {
+  const raw = storagePasteInput.value.trim();
+  if (!raw) {
+    setStorageFeedback('error', 'Paste backup JSON in the box above first.');
+    return;
+  }
+  try {
+    const summary = applyImportedJson(raw, getSelectedImportMode());
+    storagePasteInput.value = '';
+    setStorageFeedback('success', summary);
+  } catch (err) {
+    setStorageFeedback(
+      'error',
+      err instanceof Error ? err.message : 'Invalid backup JSON.'
+    );
+  }
+});
+
+document.getElementById('storage-reset-btn')?.addEventListener('click', () => {
+  if (resetAllProgress()) {
+    setStorageFeedback('success', 'All progress has been reset to 0%.');
+  }
+});
+
 document.getElementById('lightbox-close')?.addEventListener('click', () => {
   lightboxDialog.close();
 });
