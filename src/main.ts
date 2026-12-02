@@ -12,6 +12,7 @@ import {
 import { MapController } from './map/MapController';
 import {
   buildCategoryRoute,
+  buildOrderedRoute,
   buildRegionalCombinedRoute,
   buildRequirementRoute,
 } from './routing/routeOptimizer';
@@ -547,6 +548,28 @@ const sidebarUI = new SidebarUI('sidebar-content', {
     if (!mapData) return;
     const route = buildRegionalCombinedRoute(zoneId, mapData, state, getStartPoint());
     activateRoute(route, 'All optimal collectibles in this region are already completed!');
+  },
+  onStartSecretRoute: (def) => {
+    if (!mapData) return;
+    const route = def.ordered
+      ? buildOrderedRoute(def.categoryKeys, def.title, def.subtitle, mapData, state)
+      : buildCategoryRoute(
+          def.categoryKeys,
+          def.title,
+          def.subtitle,
+          mapData,
+          state,
+          getStartPoint()
+        );
+    activateRoute(route, `All stops for "${def.title}" are already completed!`);
+  },
+  onFilterSecretRoute: (def) => {
+    state.visibleCategories = {};
+    for (const k of def.categoryKeys) {
+      state.visibleCategories[k] = true;
+    }
+    syncAll();
+    showTransientNotice(`Showing ${def.title} on map`);
   },
 });
 

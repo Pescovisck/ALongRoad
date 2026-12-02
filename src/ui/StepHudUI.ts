@@ -26,6 +26,10 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function cleanMarkup(text: string): string {
+  return text.replace(/\[\[([^\]]+)\]\]/g, '$1');
+}
+
 export class StepHudUI {
   private el: HTMLElement;
   private collapsed = false;
@@ -93,10 +97,17 @@ export class StepHudUI {
       Math.min(route.stops.length, route.currentIndex + 12)
     );
 
+    const kickerText = route.ordered
+      ? `ORDERED STEP • STOP ${route.currentIndex + 1} / ${route.stops.length}`
+      : `FASTEST ROUTE • STOP ${route.currentIndex + 1} / ${route.stops.length}`;
+
+    const cleanHint = m.hint ? cleanMarkup(m.hint) : '';
+    const cleanDesc = m.description ? cleanMarkup(m.description) : '';
+
     this.el.innerHTML = `
-      <div class="hud-header">
+      <div class="hud-header ${route.ordered ? 'is-ordered' : ''}">
         <div class="hud-route-info">
-          <span class="hud-kicker">FASTEST ROUTE • STOP ${route.currentIndex + 1} / ${route.stops.length}</span>
+          <span class="hud-kicker ${route.ordered ? 'is-ordered' : ''}">${kickerText}</span>
           <strong class="hud-route-title">${escapeHtml(route.title)}</strong>
         </div>
         <div class="hud-header-btns">
@@ -130,7 +141,8 @@ export class StepHudUI {
               </div>
               <h4 class="hud-stop-name">${route.currentIndex + 1}. ${escapeHtml(m.name)}</h4>
               <div class="hud-leg-info">🧭 ${escapeHtml(legInfo)}</div>
-              ${m.hint ? `<p class="hud-hint">💡 ${escapeHtml(m.hint)}</p>` : ''}
+              ${cleanDesc ? `<p class="hud-desc">${escapeHtml(cleanDesc)}</p>` : ''}
+              ${cleanHint && cleanHint !== cleanDesc ? `<p class="hud-hint">💡 ${escapeHtml(cleanHint)}</p>` : ''}
               ${reqBadgeHtml}
             </div>
             ${
