@@ -9,6 +9,7 @@ import type {
   AppState,
   CardSetProgress,
   ChecklistRequirementDef,
+  CustomPin,
   GameMarker,
   LoadedMapData,
   ProgressSnapshot,
@@ -302,5 +303,251 @@ export function computeProgress(
     discoveryPercent,
     requirements,
     cardSets,
+  };
+}
+
+export interface BackupEnvelope {
+  format: 'gtavi-100-backup';
+  version: 1;
+  exportedAt: string;
+  data: AppState;
+}
+
+const KNOWN_STATE_KEYS = [
+  'completedMarkers',
+  'completedVaults',
+  'completedMeditationsPartner',
+  'completedMissions',
+  'completedVideoGames',
+  'manualCounts',
+  'visibleCategories',
+  'customPins',
+  'settings',
+];
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function sanitizeTrueMap(raw: unknown): Record<string, true> {
+  const out: Record<string, true> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === true && k.length > 0) {
+      out[k] = true;
+    }
+  }
+  return out;
+}
+
+function sanitizeManualCounts(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function sanitizeCustomPins(raw: unknown): CustomPin[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CustomPin[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : null;
+    const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : 'Map Note';
+    const note = typeof item.note === 'string' ? item.note : '';
+    const x = item.x;
+    const y = item.y;
+    const lng = item.lng;
+    const lat = item.lat;
+    if (
+      !id ||
+      seen.has(id) ||
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      typeof lng !== 'number' ||
+      typeof lat !== 'number' ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(lng) ||
+      !Number.isFinite(lat)
+    ) {
+      continue;
+    }
+    seen.add(id);
+    out.push({
+      id,
+      title,
+      note,
+      x,
+      y,
+      lng,
+      lat,
+      createdAt:
+        typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+          ? item.createdAt
+          : Date.now(),
+    });
+  }
+  return out;
+}
+
+export function sanitizeAppState(raw: unknown): AppState {
+  if (!isPlainObject(raw)) {
+    throw new Error('Backup JSON must be an object.');
+  }
+
+  let candidate: unknown = raw;
+  if (raw.format === 'gtavi-100-backup') {
+    if (!isPlainObject(raw.data)) {
+      throw new Error('Invalid backup envelope: missing "data" object.');
+    }
+    candidate = raw.data;
+  }
+
+  if (!isPlainObject(candidate)) {
+    throw new Error('Invalid backup data structure.');
+  }
+
+  const hasKnownKey = KNOWN_STATE_KEYS.some((k) => k in candidate);
+  if (!hasKnownKey) {
+    throw new Error(
+      'Unrecognized JSON format. Expected a GTA VI 100% backup file.'
+    );
+  }
+
+  const def = createDefaultState();
+  const rawSettings = isPlainObject(candidate.settings) ? candidate.settings : {};
+  const rawStart = rawSettings.customStart;
+  const customStart =
+    isPlainObject(rawStart) &&
+    typeof rawStart.x === 'number' &&
+    typeof rawStart.y === 'number' &&
+    typeof rawStart.lng === 'number' &&
+    typeof rawStart.lat === 'number' &&
+    Number.isFinite(rawStart.x) &&
+    Number.isFinite(rawStart.y) &&
+    Number.isFinite(rawStart.lng) &&
+    Number.isFinite(rawStart.lat)
+      ? {
+          x: rawStart.x,
+          y: rawStart.y,
+          lng: rawStart.lng,
+          lat: rawStart.lat,
+        }
+      : null;
+
+  return {
+    completedMarkers: sanitizeTrueMap(candidate.completedMarkers),
+    completedVaults: sanitizeTrueMap(candidate.completedVaults),
+    completedMeditationsPartner: sanitizeTrueMap(
+      candidate.completedMeditationsPartner
+    ),
+    completedMissions: sanitizeTrueMap(candidate.completedMissions),
+    completedVideoGames: sanitizeTrueMap(candidate.completedVideoGames),
+    manualCounts: sanitizeManualCounts(candidate.manualCounts),
+    visibleCategories:
+      'visibleCategories' in candidate
+        ? sanitizeTrueMap(candidate.visibleCategories)
+        : def.visibleCategories,
+    customPins: sanitizeCustomPins(candidate.customPins),
+    settings: {
+      mapStyle: rawSettings.mapStyle === 'night' ? 'night' : 'day',
+      hideCompleted: Boolean(rawSettings.hideCompleted),
+      showDistricts:
+        typeof rawSettings.showDistricts === 'boolean'
+          ? rawSettings.showDistricts
+          : def.settings.showDistricts,
+      autoAdvanceCamera:
+        typeof rawSettings.autoAdvanceCamera === 'boolean'
+          ? rawSettings.autoAdvanceCamera
+          : def.settings.autoAdvanceCamera,
+      customStart,
+    },
+  };
+}
+
+export function serializeBackup(state: AppState): string {
+  const envelope: BackupEnvelope = {
+    format: 'gtavi-100-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: state,
+  };
+  return JSON.stringify(envelope, null, 2);
+}
+
+export function parseBackupJson(jsonText: string): {
+  state: AppState;
+  exportedAt: string | null;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Could not parse JSON. Make sure the backup text is valid JSON.');
+  }
+  const exportedAt =
+    isPlainObject(parsed) && typeof parsed.exportedAt === 'string'
+      ? parsed.exportedAt
+      : null;
+  return {
+    state: sanitizeAppState(parsed),
+    exportedAt,
+  };
+}
+
+export function mergeAppStates(current: AppState, incoming: AppState): AppState {
+  const manualCounts: Record<string, number> = { ...current.manualCounts };
+  for (const [k, v] of Object.entries(incoming.manualCounts)) {
+    manualCounts[k] = Math.max(manualCounts[k] || 0, v);
+  }
+
+  const pinsById = new Map<string, CustomPin>();
+  for (const p of current.customPins) pinsById.set(p.id, p);
+  for (const p of incoming.customPins) {
+    if (!pinsById.has(p.id)) pinsById.set(p.id, p);
+  }
+
+  return {
+    completedMarkers: { ...current.completedMarkers, ...incoming.completedMarkers },
+    completedVaults: { ...current.completedVaults, ...incoming.completedVaults },
+    completedMeditationsPartner: {
+      ...current.completedMeditationsPartner,
+      ...incoming.completedMeditationsPartner,
+    },
+    completedMissions: { ...current.completedMissions, ...incoming.completedMissions },
+    completedVideoGames: {
+      ...current.completedVideoGames,
+      ...incoming.completedVideoGames,
+    },
+    manualCounts,
+    visibleCategories: {
+      ...current.visibleCategories,
+      ...incoming.visibleCategories,
+    },
+    customPins: Array.from(pinsById.values()),
+    settings: current.settings,
+  };
+}
+
+export function summarizeStateStorage(state: AppState): {
+  markersCount: number;
+  missionsCount: number;
+  vaultsCount: number;
+  pinsCount: number;
+  bytes: number;
+} {
+  const serialized = JSON.stringify(state);
+  return {
+    markersCount: Object.keys(state.completedMarkers).length,
+    missionsCount: Object.keys(state.completedMissions).length,
+    vaultsCount: Object.keys(state.completedVaults).length,
+    pinsCount: state.customPins.length,
+    bytes: new Blob([serialized]).size,
   };
 }

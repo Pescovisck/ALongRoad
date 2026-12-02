@@ -47,7 +47,10 @@
               <p class="brand-sub">Interactive Map &amp; Fastest Guide</p>
             </div>
           </div>
-          <button id="open-about-btn" class="icon-btn" type="button" title="About &amp; Credits" aria-label="About &amp; Credits">?</button>
+          <div class="brand-actions">
+            <button id="open-storage-btn" class="backup-pill-btn" type="button" title="Export or Import saved progress" aria-label="Save &amp; Restore Progress">💾 Backup</button>
+            <button id="open-about-btn" class="icon-btn" type="button" title="About &amp; Credits" aria-label="About &amp; Credits">?</button>
+          </div>
         </div>
 
         <section class="progress-card" aria-label="100% Completion Progress">
@@ -130,6 +133,58 @@
     <form method="dialog">
       <button type="submit" class="btn-primary">Close</button>
     </form>
+  </dialog>
+
+  <dialog id="storage-dialog" class="storage-dialog" aria-labelledby="storage-title">
+    <div class="storage-head">
+      <div>
+        <h2 id="storage-title">Save &amp; Restore Progress</h2>
+        <p class="muted-small">Export your progress to back it up or move between browsers &amp; devices.</p>
+      </div>
+      <button id="storage-close-btn" class="icon-btn" type="button" aria-label="Close backup dialog">✕</button>
+    </div>
+
+    <div id="storage-stats" class="storage-stats-grid" aria-live="polite"></div>
+
+    <div id="storage-feedback" class="storage-feedback" hidden role="status"></div>
+
+    <section class="storage-section">
+      <h3>Export Backup</h3>
+      <div class="storage-btn-row">
+        <button id="storage-download-btn" type="button" class="btn-primary">⬇ Download .json File</button>
+        <button id="storage-copy-btn" type="button" class="btn-secondary">📋 Copy Backup JSON</button>
+      </div>
+    </section>
+
+    <section class="storage-section">
+      <h3>Import Backup</h3>
+      <div class="storage-mode-toggle" role="radiogroup" aria-label="Import mode">
+        <label class="storage-mode-opt">
+          <input type="radio" name="storage-import-mode" value="replace" checked />
+          <span><strong>Replace</strong> existing progress</span>
+        </label>
+        <label class="storage-mode-opt">
+          <input type="radio" name="storage-import-mode" value="merge" />
+          <span><strong>Merge</strong> with existing progress</span>
+        </label>
+      </div>
+
+      <label id="storage-dropzone" class="storage-dropzone">
+        <input id="storage-file-input" type="file" accept=".json,application/json" hidden />
+        <span class="dropzone-title">Drop a <code>.json</code> backup file here or <strong>click to browse</strong></span>
+      </label>
+
+      <label class="storage-paste-label" for="storage-paste-input">Or paste backup JSON:</label>
+      <textarea id="storage-paste-input" class="storage-textarea" rows="4" placeholder='{"format":"gtavi-100-backup","version":1,...}'></textarea>
+      <div class="storage-btn-row">
+        <button id="storage-paste-import-btn" type="button" class="btn-primary">⬆ Import Pasted JSON</button>
+      </div>
+    </section>
+
+    <div class="storage-footer">
+      <button id="storage-reset-btn" type="button" class="btn-danger btn-sm">🗑 Reset All Progress</button>
+      <button id="storage-done-btn" type="button" class="btn-secondary btn-sm">Close</button>
+    </div>
   </dialog>
 
   <noscript>
