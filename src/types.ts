@@ -1,6 +1,6 @@
 export type MapStyleId = 'day' | 'night';
 
-export type SidebarTab = 'route' | 'checklist' | 'explore';
+export type SidebarTab = 'route' | 'checklist' | 'secrets' | 'explore';
 
 export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kalaga';
 
@@ -131,6 +131,21 @@ export interface RouteStop {
   linkedReqId: string | null;
 }
 
+export interface SecretRouteDef {
+  id: string;
+  section: 'ordered_mysteries' | 'easter_egg_tour' | 'bonus_collectibles';
+  title: string;
+  subtitle: string;
+  badge: string;
+  categoryKeys: string[];
+  ordered: boolean;
+  summary: string;
+  requirementsNote?: string;
+  rewardNote?: string;
+  icon: string;
+  color: string;
+}
+
 export interface ActiveRoute {
   id: string;
   title: string;
@@ -140,6 +155,7 @@ export interface ActiveRoute {
   totalDistance: number;
   startPoint: { x: number; y: number; label: string } | null;
   requirementIds: string[];
+  ordered?: boolean;
 }
 
 export interface CustomPin {

@@ -882,8 +882,8 @@ export class MapController {
         <span class="popup-region">${escapeHtml(marker.regionName)}</span>
       </div>
       <h3 class="popup-title">${escapeHtml(marker.name)}</h3>
-      ${marker.hint ? `<p class="popup-hint"><strong>Tip:</strong> ${escapeHtml(marker.hint)}</p>` : ''}
-      ${marker.description ? `<p class="popup-desc">${escapeHtml(marker.description)}</p>` : ''}
+      ${marker.hint ? `<p class="popup-hint"><strong>Tip:</strong> ${escapeHtml(marker.hint.replace(/\[\[([^\]]+)\]\]/g, '$1'))}</p>` : ''}
+      ${marker.description ? `<p class="popup-desc">${escapeHtml(marker.description.replace(/\[\[([^\]]+)\]\]/g, '$1'))}</p>` : ''}
       ${reqBadgesHtml ? `<div class="popup-reqs">${reqBadgesHtml}</div>` : ''}
       ${
         marker.screenshotUrl

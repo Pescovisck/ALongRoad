@@ -10,6 +10,7 @@ import {
   STORY_MISSIONS,
   VIDEO_GAME_ITEMS,
 } from '../data/checklistData';
+import { SECRET_ROUTES } from '../data/secretsRoutesData';
 import { computeProgress } from '../state/store';
 import type {
   ActiveRoute,
@@ -19,6 +20,7 @@ import type {
   GuideStepDef,
   LoadedMapData,
   ProgressSnapshot,
+  SecretRouteDef,
   SidebarTab,
   ZoneId,
 } from '../types';
@@ -48,6 +50,8 @@ export interface SidebarCallbacks {
   onImportBackup: (file: File) => void;
   onResetProgress: () => void;
   onStartRegionalSweep: (zoneId: ZoneId) => void;
+  onStartSecretRoute: (def: SecretRouteDef) => void;
+  onFilterSecretRoute: (def: SecretRouteDef) => void;
 }
 
 function escapeHtml(text: string): string {
@@ -150,6 +154,8 @@ export class SidebarUI {
       this.renderRouteTab(state, data, snap, activeRoute);
     } else if (this.currentTab === 'checklist') {
       this.renderChecklistTab(state, data, snap);
+    } else if (this.currentTab === 'secrets') {
+      this.renderSecretsTab(state, data, activeRoute);
     } else {
       this.renderExploreTab(state, data);
     }
@@ -649,6 +655,141 @@ export class SidebarUI {
         this.callbacks.onFocusCategoriesOnMap(keys);
       });
     });
+  }
+
+  private renderSecretsTab(
+    state: AppState,
+    data: LoadedMapData | null,
+    activeRoute: ActiveRoute | null
+  ): void {
+    const getCounts = (def: SecretRouteDef): { done: number; total: number } => {
+      if (!data) return { done: 0, total: 0 };
+      let total = 0;
+      let done = 0;
+      for (const ck of def.categoryKeys) {
+        const cat = data.categoriesByKey.get(ck);
+        if (!cat) continue;
+        total += cat.markers.length;
+        for (const m of cat.markers) {
+          if (state.completedMarkers[m.id]) done += 1;
+        }
+      }
+      return { done, total };
+    };
+
+    const renderSecretCard = (def: SecretRouteDef): string => {
+      const { done, total } = getCounts(def);
+      const isComplete = total > 0 && done >= total;
+      const isActive =
+        activeRoute &&
+        (activeRoute.id === `ordered_${def.categoryKeys.join('_')}` ||
+          activeRoute.title === def.title);
+
+      return `
+        <div class="secret-card ${isComplete ? 'is-done' : ''} ${isActive ? 'is-active' : ''}">
+          <div class="secret-card-head">
+            ${renderIconBadge(def.icon, def.color, 'md')}
+            <div class="secret-card-meta">
+              <div class="secret-card-title">${isComplete ? '✓ ' : ''}${escapeHtml(def.title)}</div>
+              <div class="secret-card-sub">${escapeHtml(def.subtitle)}</div>
+            </div>
+            <span class="phase-progress-pill">${done}/${total || '—'}</span>
+          </div>
+          <div class="secret-badges">
+            <span class="secret-type-badge ${def.ordered ? 'is-ordered' : 'is-tsp'}">
+              ${def.ordered ? '🔢 Strict Order' : '🧭 TSP Route'}
+            </span>
+            <span class="secret-count-badge">${escapeHtml(def.badge)}</span>
+            ${
+              def.requirementsNote
+                ? `<span class="secret-req-badge">⏱ ${escapeHtml(def.requirementsNote)}</span>`
+                : ''
+            }
+          </div>
+          <p class="secret-summary">${escapeHtml(def.summary)}</p>
+          ${
+            def.rewardNote
+              ? `<p class="secret-reward">🎁 <strong>Reward:</strong> ${escapeHtml(def.rewardNote)}</p>`
+              : ''
+          }
+          <div class="guide-step-actions">
+            <button type="button" class="btn-sm btn-primary" data-start-secret="${escapeHtml(def.id)}" ${!data || total === 0 || (!def.ordered && isComplete) ? 'disabled' : ''}>
+              ${
+                def.ordered
+                  ? isComplete
+                    ? '↺ Replay Guide'
+                    : '▶ Start Ordered Guide'
+                  : isComplete
+                    ? '✓ All Complete'
+                    : '▶ Start Route'
+              }
+            </button>
+            <button type="button" class="btn-sm btn-secondary" data-filter-secret="${escapeHtml(def.id)}" ${!data ? 'disabled' : ''}>
+              👁 Filter Map
+            </button>
+          </div>
+        </div>
+      `;
+    };
+
+    const orderedMysteries = SECRET_ROUTES.filter(
+      (r) => r.section === 'ordered_mysteries'
+    );
+    const tourRoutes = SECRET_ROUTES.filter(
+      (r) => r.section === 'easter_egg_tour'
+    );
+    const bonusRoutes = SECRET_ROUTES.filter(
+      (r) => r.section === 'bonus_collectibles'
+    );
+
+    this.container.innerHTML = `
+      <div class="secrets-intro">
+        <strong>Optional Mysteries &amp; True 100%</strong>
+        <p class="muted-small">Multi-step Easter eggs preserve their exact puzzle order (no TSP reordering) and display button, lever, keypad, and time cues right in the HUD.</p>
+      </div>
+
+      <section class="checklist-section">
+        <div class="section-head">
+          <h3>Multi-Step Easter Eggs (Ordered)</h3>
+          <span>${orderedMysteries.length} mysteries</span>
+        </div>
+        <div class="secrets-list">${orderedMysteries.map(renderSecretCard).join('')}</div>
+      </section>
+
+      <section class="checklist-section">
+        <div class="section-head">
+          <h3>Standalone Easter Eggs Tour</h3>
+          <span>25 locations</span>
+        </div>
+        <div class="secrets-list">${tourRoutes.map(renderSecretCard).join('')}</div>
+      </section>
+
+      <section class="checklist-section">
+        <div class="section-head">
+          <h3>Bonus &amp; True 100% Collectibles</h3>
+          <span>${bonusRoutes.length} routes</span>
+        </div>
+        <div class="secrets-list">${bonusRoutes.map(renderSecretCard).join('')}</div>
+      </section>
+    `;
+
+    this.container
+      .querySelectorAll<HTMLButtonElement>('[data-start-secret]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const def = SECRET_ROUTES.find((r) => r.id === btn.dataset.startSecret);
+          if (def) this.callbacks.onStartSecretRoute(def);
+        });
+      });
+
+    this.container
+      .querySelectorAll<HTMLButtonElement>('[data-filter-secret]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const def = SECRET_ROUTES.find((r) => r.id === btn.dataset.filterSecret);
+          if (def) this.callbacks.onFilterSecretRoute(def);
+        });
+      });
   }
 
   private renderExploreTab(state: AppState, data: LoadedMapData | null): void {

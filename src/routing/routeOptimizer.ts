@@ -439,3 +439,67 @@ export function buildRegionalCombinedRoute(
     requirementIds: groundReqIds,
   };
 }
+
+/**
+ * Builds a strict sequential route preserving the exact order of markers
+ * in `categoryKeys` (used for multi-step Easter egg mysteries that must
+ * happen in order).
+ */
+export function buildOrderedRoute(
+  categoryKeys: string[],
+  title: string,
+  subtitle: string,
+  data: LoadedMapData,
+  state: AppState
+): ActiveRoute | null {
+  const seen = new Set<string>();
+  const orderedMarkers: GameMarker[] = [];
+
+  for (const catKey of categoryKeys) {
+    const cat = data.categoriesByKey.get(catKey);
+    if (!cat) continue;
+    for (const m of cat.markers) {
+      if (!seen.has(m.id)) {
+        seen.add(m.id);
+        orderedMarkers.push(m);
+      }
+    }
+  }
+
+  if (orderedMarkers.length === 0) return null;
+
+  const stops: RouteStop[] = [];
+  let cumulativeDistance = 0;
+  let firstIncompleteIndex = -1;
+
+  for (let i = 0; i < orderedMarkers.length; i++) {
+    const m = orderedMarkers[i];
+    if (firstIncompleteIndex === -1 && !isMarkerCompleted(state, m, data)) {
+      firstIncompleteIndex = i;
+    }
+    const prev = i > 0 ? orderedMarkers[i - 1] : null;
+    const legDistance = prev ? gameDistance(prev.x, prev.y, m.x, m.y) : 0;
+    cumulativeDistance += legDistance;
+    stops.push({
+      markerId: m.id,
+      marker: m,
+      index: i,
+      legDistance,
+      cumulativeDistance,
+      bearingFromPrev: prev ? compassBearing(prev.x, prev.y, m.x, m.y) : 'Start',
+      linkedReqId: null,
+    });
+  }
+
+  return {
+    id: `ordered_${categoryKeys.join('_')}`,
+    title,
+    subtitle,
+    stops,
+    currentIndex: firstIncompleteIndex === -1 ? 0 : firstIncompleteIndex,
+    totalDistance: cumulativeDistance,
+    startPoint: null,
+    requirementIds: [],
+    ordered: true,
+  };
+}
