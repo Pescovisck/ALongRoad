@@ -4,6 +4,7 @@ import {
   DATA_BASE_URL,
   gameToLngLat,
 } from '../config/mapConfig';
+import { resolveCategoryColor } from '../config/markerColors';
 import type {
   DistrictLabel,
   GameMarker,
@@ -16,7 +17,6 @@ const DEFERRED_VEHICLE_DATASETS = new Set([
   'native-additional-vehicle-spawns',
   'native-vehicle-variants',
   'native-vehicle-scene-models',
-  'native-vehicle-locations',
   'native-excavator-spawns',
 ]);
 
@@ -140,6 +140,7 @@ function ingestDatasets(
           `base.${groupKey}.name`,
         ]) || humanizeKey(groupKey);
 
+      const resolvedColor = resolveCategoryColor(catKey, groupKey, rawCat.color);
       let cat = categoriesByKey.get(catKey);
       if (!cat) {
         cat = {
@@ -148,12 +149,14 @@ function ingestDatasets(
           groupKey,
           groupName,
           icon: rawCat.icon || 'standout_vehicles_blip',
-          color: rawCat.color || null,
+          color: resolvedColor,
           collectible: Boolean(rawCat.collectible),
           markers: [],
           isVehicleSpawn,
         };
         categoriesByKey.set(catKey, cat);
+      } else if (!cat.color) {
+        cat.color = resolvedColor;
       }
 
       const defaultCatDesc = lookupLocale(en, [

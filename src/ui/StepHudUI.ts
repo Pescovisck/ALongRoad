@@ -1,4 +1,8 @@
 import { compassBearing, formatDistance, gameDistance } from '../config/mapConfig';
+import {
+  getMarkerIconUrl,
+  resolveCategoryColor,
+} from '../config/markerColors';
 import { CHECKLIST_REQUIREMENTS_MAP } from '../data/checklistData';
 import { computeProgress, isMarkerCompleted } from '../state/store';
 import type { ActiveRoute, AppState, LoadedMapData } from '../types';
@@ -112,7 +116,16 @@ export class StepHudUI {
           <div class="hud-stop-row">
             <div class="hud-stop-main">
               <div class="hud-stop-meta">
-                <span class="hud-cat-badge">${escapeHtml(cat?.name || m.categoryKey)}</span>
+                <span class="hud-cat-badge">
+                  <span class="cat-icon-badge cat-icon-badge--sm" style="--cat-color:${escapeHtml(
+                    cat?.color ||
+                      m.color ||
+                      resolveCategoryColor(m.categoryKey, m.groupKey)
+                  )}">
+                    <img src="${escapeHtml(getMarkerIconUrl(m.icon))}" alt="" />
+                  </span>
+                  <span>${escapeHtml(cat?.name || m.categoryKey)}</span>
+                </span>
                 <span class="hud-region-badge">${escapeHtml(m.regionName)}</span>
               </div>
               <h4 class="hud-stop-name">${route.currentIndex + 1}. ${escapeHtml(m.name)}</h4>

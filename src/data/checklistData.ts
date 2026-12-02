@@ -539,6 +539,7 @@ export const CHECKLIST_REQUIREMENTS: ChecklistRequirementDef[] = [
     unit: 'count',
     syncMode: 'markers',
     categoryKeys: UNIQUE_RACE_CATEGORIES,
+    focusCategoryKeys: [...UNIQUE_RACE_CATEGORIES, 'racing_introductions'],
     manualLabel: 'Extra unique races won (venue sub-events)',
     manualMax: 20,
     quickIncrements: [1, 5],

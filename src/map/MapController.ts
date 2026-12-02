@@ -1,7 +1,6 @@
 import maplibregl from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import {
-  DATA_BASE_URL,
   MAP_BOUNDS,
   MAP_CENTER,
   MAX_ZOOM,
@@ -10,6 +9,10 @@ import {
   TILESETS,
   lngLatToGame,
 } from '../config/mapConfig';
+import {
+  getMarkerIconUrl,
+  resolveCategoryColor,
+} from '../config/markerColors';
 import { CHECKLIST_REQUIREMENTS } from '../data/checklistData';
 import { computeProgress, isMarkerCompleted } from '../state/store';
 import type {
@@ -54,9 +57,10 @@ function escapeHtml(text: string): string {
 export class MapController {
   private map: maplibregl.Map;
   private isLoaded = false;
-  private loadingIcons = new Set<string>();
-  private loadedIcons = new Set<string>();
+  private rawIcons = new Map<string, HTMLImageElement | 'error'>();
+  private pendingRawIcons = new Set<string>();
   private generatedStopImages = new Set<string>();
+  private pendingResyncRaf: number | null = null;
   private districtMarkers: maplibregl.Marker[] = [];
   private activePopup: maplibregl.Popup | null = null;
   private lastData: LoadedMapData | null = null;
@@ -186,25 +190,146 @@ export class MapController {
     });
   }
 
-  private ensureFallbackIcon(): void {
-    if (this.map.hasImage('fallback_blip')) return;
+  private ensureFallbackIcon(colorHex = '#e84393'): string {
+    const safeColor = /^#[0-9a-f]{6}$/i.test(colorHex) ? colorHex.toLowerCase() : '#e84393';
+    const id = `fallback_blip::${safeColor}`;
+    if (this.map.hasImage(id)) return id;
     const size = 32;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return id;
     ctx.beginPath();
     ctx.arc(16, 16, 11, 0, Math.PI * 2);
-    ctx.fillStyle = '#e84393';
+    ctx.fillStyle = safeColor;
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = '#120c1a';
     ctx.stroke();
-    this.map.addImage('fallback_blip', ctx.getImageData(0, 0, size, size), {
+    this.map.addImage(id, ctx.getImageData(0, 0, size, size), {
       pixelRatio: 2,
     });
-    this.loadedIcons.add('fallback_blip');
+    return id;
+  }
+
+  private parseHexRgb(hex: string): [number, number, number] {
+    const clean = hex.replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return [
+      Number.isFinite(r) ? r : 232,
+      Number.isFinite(g) ? g : 67,
+      Number.isFinite(b) ? b : 147,
+    ];
+  }
+
+  private scheduleMarkerResync(): void {
+    if (this.pendingResyncRaf !== null) return;
+    this.pendingResyncRaf = window.requestAnimationFrame(() => {
+      this.pendingResyncRaf = null;
+      if (this.lastData && this.lastState) {
+        this.syncMarkers(this.lastData, this.lastState, this.lastRoute);
+      }
+    });
+  }
+
+  private loadRawIconAsync(iconName: string): void {
+    if (!iconName || this.rawIcons.has(iconName) || this.pendingRawIcons.has(iconName)) {
+      return;
+    }
+    this.pendingRawIcons.add(iconName);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      this.pendingRawIcons.delete(iconName);
+      this.rawIcons.set(iconName, img);
+      this.scheduleMarkerResync();
+    };
+    img.onerror = () => {
+      this.pendingRawIcons.delete(iconName);
+      this.rawIcons.set(iconName, 'error');
+      this.scheduleMarkerResync();
+    };
+    img.src = getMarkerIconUrl(iconName);
+  }
+
+  private ensureColoredIcon(iconName: string, colorHex: string): string {
+    const safeColor = /^#[0-9a-f]{6}$/i.test(colorHex) ? colorHex.toLowerCase() : '#e879f9';
+    const tintedId = `${iconName}::${safeColor}`;
+    if (this.map.hasImage(tintedId)) return tintedId;
+
+    const raw = this.rawIcons.get(iconName);
+    if (!raw) {
+      this.loadRawIconAsync(iconName);
+      return this.ensureFallbackIcon(safeColor);
+    }
+    if (raw === 'error') {
+      return this.ensureFallbackIcon(safeColor);
+    }
+
+    const w = raw.naturalWidth || raw.width || 64;
+    const h = raw.naturalHeight || raw.height || 64;
+
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = w;
+    tmpCanvas.height = h;
+    const tmpCtx = tmpCanvas.getContext('2d', { willReadFrequently: true });
+    if (!tmpCtx) return this.ensureFallbackIcon(safeColor);
+
+    tmpCtx.drawImage(raw, 0, 0, w, h);
+    const imgData = tmpCtx.getImageData(0, 0, w, h);
+    const px = imgData.data;
+
+    // Detect if sprite is monochrome (neutral grayscale + black outline) vs pre-colored
+    let maxSpread = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] > 64) {
+        const spread =
+          Math.max(px[i], px[i + 1], px[i + 2]) -
+          Math.min(px[i], px[i + 1], px[i + 2]);
+        if (spread > maxSpread) {
+          maxSpread = spread;
+          if (maxSpread >= 28) break;
+        }
+      }
+    }
+
+    if (maxSpread < 28) {
+      const [tr, tg, tb] = this.parseHexRgb(safeColor);
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] === 0) continue;
+        px[i] = Math.round((px[i] * tr) / 255);
+        px[i + 1] = Math.round((px[i + 1] * tg) / 255);
+        px[i + 2] = Math.round((px[i + 2] * tb) / 255);
+      }
+      tmpCtx.putImageData(imgData, 0, 0);
+    }
+
+    const pad = 6;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = w + pad * 2;
+    outCanvas.height = h + pad * 2;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return this.ensureFallbackIcon(safeColor);
+
+    outCtx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    outCtx.shadowBlur = 5;
+    outCtx.shadowOffsetX = 0;
+    outCtx.shadowOffsetY = 1;
+    outCtx.drawImage(tmpCanvas, pad, pad);
+
+    try {
+      this.map.addImage(
+        tintedId,
+        outCtx.getImageData(0, 0, outCanvas.width, outCanvas.height),
+        { pixelRatio: 1 }
+      );
+      return tintedId;
+    } catch {
+      return this.ensureFallbackIcon(safeColor);
+    }
   }
 
   private ensureStopNumberImage(num: number, variant: 'current' | 'pending' | 'done'): string {
@@ -256,38 +381,6 @@ export class MapController {
     this.map.addImage(id, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
     this.generatedStopImages.add(id);
     return id;
-  }
-
-  private loadIconAsync(iconName: string): void {
-    if (
-      !iconName ||
-      this.loadedIcons.has(iconName) ||
-      this.loadingIcons.has(iconName)
-    ) {
-      return;
-    }
-    this.loadingIcons.add(iconName);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      this.loadingIcons.delete(iconName);
-      if (!this.map.hasImage(iconName)) {
-        try {
-          this.map.addImage(iconName, img);
-        } catch {
-          // ignore duplicate race
-        }
-      }
-      this.loadedIcons.add(iconName);
-      if (this.lastData && this.lastState) {
-        this.syncMarkers(this.lastData, this.lastState, this.lastRoute);
-      }
-    };
-    img.onerror = () => {
-      this.loadingIcons.delete(iconName);
-      this.loadedIcons.add(iconName); // mark handled so it stays on fallback
-    };
-    img.src = `${DATA_BASE_URL}images/icons/${encodeURIComponent(iconName)}.png`;
   }
 
   private setupLayers(): void {
@@ -552,12 +645,10 @@ export class MapController {
       const done = isMarkerCompleted(state, marker, data);
       if (state.settings.hideCompleted && done && !isInRoute) continue;
 
-      if (!this.loadedIcons.has(marker.icon)) {
-        this.loadIconAsync(marker.icon);
-      }
-      const iconImage = this.map.hasImage(marker.icon)
-        ? marker.icon
-        : 'fallback_blip';
+      const colorHex =
+        marker.color ||
+        resolveCategoryColor(marker.categoryKey, marker.groupKey);
+      const iconImage = this.ensureColoredIcon(marker.icon, colorHex);
 
       features.push({
         type: 'Feature',
@@ -775,9 +866,19 @@ export class MapController {
       })
       .join('');
 
+    const catColor =
+      cat?.color ||
+      marker.color ||
+      resolveCategoryColor(marker.categoryKey, marker.groupKey);
+
     container.innerHTML = `
       <div class="popup-head">
-        <span class="popup-cat">${escapeHtml(cat?.name || marker.categoryKey)}</span>
+        <span class="popup-cat">
+          <span class="cat-icon-badge cat-icon-badge--sm" style="--cat-color:${escapeHtml(catColor)}">
+            <img src="${escapeHtml(getMarkerIconUrl(marker.icon))}" alt="" />
+          </span>
+          <span>${escapeHtml(cat?.name || marker.categoryKey)}</span>
+        </span>
         <span class="popup-region">${escapeHtml(marker.regionName)}</span>
       </div>
       <h3 class="popup-title">${escapeHtml(marker.name)}</h3>

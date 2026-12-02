@@ -1,5 +1,9 @@
 import { SWEEP_ZONES } from '../config/mapConfig';
 import {
+  getMarkerIconUrl,
+  resolveCategoryColor,
+} from '../config/markerColors';
+import {
   CHECKLIST_REQUIREMENTS,
   GUIDE_PHASES,
   STORY_CHAPTER_NAMES,
@@ -59,6 +63,17 @@ function formatReqValue(val: number, unit: 'count' | 'sets' | 'currency'): strin
     return `$${val.toLocaleString()}`;
   }
   return String(val);
+}
+
+function renderIconBadge(
+  iconName: string,
+  colorHex: string | null | undefined,
+  size: 'sm' | 'md' = 'md'
+): string {
+  const safeColor =
+    colorHex && /^#[0-9a-f]{6}$/i.test(colorHex) ? colorHex : '#e879f9';
+  const cls = size === 'sm' ? 'cat-icon-badge cat-icon-badge--sm' : 'cat-icon-badge';
+  return `<span class="${cls}" style="--cat-color:${escapeHtml(safeColor)}"><img src="${escapeHtml(getMarkerIconUrl(iconName))}" alt="" loading="lazy" /></span>`;
 }
 
 export class SidebarUI {
@@ -657,12 +672,22 @@ export class SidebarUI {
             matches.length === 0
               ? '<p class="muted-small">No markers matched your search.</p>'
               : matches
-                  .map(
-                    (m) => `<button type="button" class="search-hit" data-search-marker="${escapeHtml(m.id)}">
-                      <span class="search-hit-name">${escapeHtml(m.name)}</span>
-                      <span class="search-hit-meta">${escapeHtml(data.categoriesByKey.get(m.categoryKey)?.name || m.categoryKey)} • ${escapeHtml(m.regionName)}</span>
-                    </button>`
-                  )
+                  .map((m) => {
+                    const cat = data.categoriesByKey.get(m.categoryKey);
+                    const color =
+                      cat?.color ||
+                      m.color ||
+                      resolveCategoryColor(m.categoryKey, m.groupKey);
+                    return `<button type="button" class="search-hit" data-search-marker="${escapeHtml(m.id)}">
+                      <span class="search-hit-row">
+                        ${renderIconBadge(m.icon, color, 'sm')}
+                        <span class="search-hit-text">
+                          <span class="search-hit-name">${escapeHtml(m.name)}</span>
+                          <span class="search-hit-meta">${escapeHtml(cat?.name || m.categoryKey)} • ${escapeHtml(m.regionName)}</span>
+                        </span>
+                      </span>
+                    </button>`;
+                  })
                   .join('')
           }
         </div>
@@ -687,11 +712,20 @@ export class SidebarUI {
       .map(([gKey, grp]) => {
         const isOpen = this.expandedGroups.has(gKey) || q.length > 0;
         const activeCount = grp.cats.filter((c) => state.visibleCategories[c.key]).length;
+        const repCat = grp.cats[0];
+        const grpColor = resolveCategoryColor(
+          repCat?.key || '',
+          gKey,
+          repCat?.color
+        );
 
         return `
           <details class="explore-group" data-group-key="${escapeHtml(gKey)}" ${isOpen ? 'open' : ''}>
             <summary class="explore-group-summary">
-              <span>${escapeHtml(grp.groupName)}</span>
+              <span class="explore-group-title">
+                ${renderIconBadge(repCat?.icon || 'standout_vehicles_blip', grpColor, 'sm')}
+                <span>${escapeHtml(grp.groupName)}</span>
+              </span>
               <span class="phase-progress-pill">${activeCount}/${grp.cats.length}</span>
             </summary>
             <div class="explore-cat-list">
@@ -700,9 +734,15 @@ export class SidebarUI {
                 .map((cat) => {
                   const checked = Boolean(state.visibleCategories[cat.key]);
                   const doneCount = cat.markers.filter((m) => state.completedMarkers[m.id]).length;
+                  const catColor = resolveCategoryColor(
+                    cat.key,
+                    cat.groupKey,
+                    cat.color
+                  );
                   return `
                     <label class="explore-cat-item ${checked ? 'is-active' : ''}">
                       <input type="checkbox" data-cat-toggle="${escapeHtml(cat.key)}" ${checked ? 'checked' : ''} />
+                      ${renderIconBadge(cat.icon, catColor, 'sm')}
                       <span class="explore-cat-name">${escapeHtml(cat.name)}</span>
                       <span class="explore-cat-count">${doneCount}/${cat.markers.length}</span>
                     </label>
@@ -728,6 +768,17 @@ export class SidebarUI {
             .join('')
         : '<p class="muted-small">Right-click anywhere on the map to add personal notes.</p>';
 
+    const metaBarHtml = data
+      ? `<div class="explore-meta-bar">
+           <span>${data.markers.length.toLocaleString()} markers • ${data.categories.length} categories</span>
+           ${
+             !data.vehicleSpawnsLoaded
+               ? `<button type="button" id="load-vehicles-btn" class="btn-xs btn-secondary">🚗 +11k Vehicle Spawns</button>`
+               : '<span class="muted-small">✓ All vehicles loaded</span>'
+           }
+         </div>`
+      : '';
+
     this.container.innerHTML = `
       <div class="explore-toolbar">
         <input id="explore-search-input" type="search" class="search-input" placeholder="Search markers, regions, categories..." value="${escapeHtml(this.searchQuery)}" />
@@ -738,19 +789,12 @@ export class SidebarUI {
         </div>
       </div>
 
+      ${metaBarHtml}
       ${searchResultsHtml}
 
       <div class="explore-groups">
         ${data ? groupsHtml : '<p class="muted-small">Loading categories...</p>'}
       </div>
-
-      ${
-        data && !data.vehicleSpawnsLoaded
-          ? `<div class="vehicle-load-box">
-               <button type="button" id="load-vehicles-btn" class="btn-sm btn-secondary">🚗 Load 398 Vehicle Spawn Categories</button>
-             </div>`
-          : ''
-      }
 
       <section class="explore-subpanel">
         <h4>Personal Map Notes (${state.customPins.length})</h4>
