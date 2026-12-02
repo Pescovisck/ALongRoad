@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+:root {
+  --bg-dark: #110c19;
+  --bg-panel: #181124;
+  --bg-card: #221833;
+  --bg-card-hover: #2d2044;
+  --border: #36284c;
+  --text-main: #f3effa;
+  --text-muted: #a89bc0;
+  --accent: #ff3b9a;
+  --accent-hover: #ff5cab;
+  --accent-cyan: #00d4ff;
+  --accent-purple: #a855f7;
+  --accent-gold: #ffd166;
+  --accent-green: #2ee59d;
+  --danger: #ff5a6e;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  code,
+  kbd,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Custom sleek dark scrollbar */
+.vice-scroll::-webkit-scrollbar,
+.marker-popup::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.vice-scroll::-webkit-scrollbar-track,
+.marker-popup::-webkit-scrollbar-track {
+  background: transparent;
+}
+.vice-scroll::-webkit-scrollbar-thumb,
+.marker-popup::-webkit-scrollbar-thumb {
+  background: #3d3054;
+  border-radius: 999px;
+}
+.vice-scroll::-webkit-scrollbar-thumb:hover,
+.marker-popup::-webkit-scrollbar-thumb:hover {
+  background: #534272;
+}
+
+/* Magic UI BorderBeam (GPU-friendly CSS gradient sweep) */
+@keyframes border-beam-rotate {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.border-beam-frame {
+  background-size: 220% 220%;
+  animation: border-beam-rotate 5s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam-frame {
+    animation: none;
+  }
+}
+
+/* Optical vertical centering for Inter text inside compact badges */
+.vice-badge-text {
+  display: block;
+}
+@supports (text-box-trim: trim-both) {
+  .vice-badge-text {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
+}
+@supports not (text-box-trim: trim-both) {
+  .vice-badge-text {
+    transform: translateY(0.5px);
+  }
+}
+
+/* Clean Borderless Category Icon */
+.cat-icon-badge {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+}
+.cat-icon-badge img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+}
+.cat-icon-badge--sm {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+}
+.cat-icon-badge--sm img {
+  width: 16px;
+  height: 16px;
+}
+.cat-icon-badge--xs {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+}
+.cat-icon-badge--xs img {
+  width: 14px;
+  height: 14px;
+}
+
+/* Leonida District Map Labels */
+.district-label {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.75px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 4px #000, 0 0 8px rgba(0, 0, 0, 0.92);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* MapLibre Popup Styling (HTML generated inside MapController) */
+.maplibregl-popup-content {
+  background: var(--bg-panel) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--border);
+  border-radius: 12px !important;
+  padding: 12px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
+}
+.maplibregl-popup-tip {
+  border-top-color: var(--bg-panel) !important;
+  border-bottom-color: var(--bg-panel) !important;
+}
+.maplibregl-popup-close-button {
+  color: var(--text-muted) !important;
+  font-size: 16px;
+  padding: 4px 8px;
+}
+.maplibregl-popup-close-button:hover {
+  color: var(--text-main) !important;
+  background: transparent !important;
+}
+
+.marker-popup {
+  max-height: min(420px, 62vh);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.marker-popup .popup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--accent-cyan);
+  margin-bottom: 5px;
+  padding-right: 18px;
+}
+.marker-popup .popup-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.marker-popup .popup-region {
+  color: var(--text-muted);
+}
+.marker-popup .popup-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.marker-popup .popup-hint,
+.marker-popup .popup-desc {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.popup-reqs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.popup-req-pill {
+  font-size: 10.5px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.popup-thumb-btn {
+  width: 100%;
+  background: #0d0914;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  margin-bottom: 7px;
+  display: flex;
+  flex-direction: column;
+}
+.popup-thumb-btn img {
+  width: 100%;
+  max-height: 130px;
+  object-fit: cover;
+}
+.popup-thumb-btn span {
+  font-size: 11px;
+  padding: 4px;
+  color: var(--text-muted);
+}
+.popup-coords {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.popup-actions button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.popup-actions button:hover {
+  background: var(--bg-card-hover);
+}
+.popup-actions .popup-btn-complete.is-done,
+.popup-actions .popup-btn-vault.is-done,
+.popup-actions .popup-btn-partner.is-done {
+  background: rgba(46, 229, 157, 0.18);
+  border-color: var(--accent-green);
+  color: var(--accent-green);
+}
+.popup-actions .popup-btn-delete {
+  border-color: var(--danger);
+  color: #ff98a5;
+}

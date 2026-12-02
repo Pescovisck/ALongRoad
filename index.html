@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +7,10 @@
   <meta name="description" content="Interactive GTA 6 (GTA VI) map of Leonida with a step-by-step fastest route to 100% completion, TSP shortest-path planner, regional collectible sweeps, and official weight-matched 100% checklist." />
   <meta name="keywords" content="GTA 6 100% completion guide, GTA VI interactive map, GTA 6 checklist, GTA VI fastest route 100%, Leonida map, GTA 6 collectibles, GTA 6 cocaine flamingos, GTA 6 stunt jumps, GTA 6 collectible cards" />
   <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#211829" />
+  <meta name="theme-color" content="#181124" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" />
   <link rel="canonical" href="https://pescovisck.github.io/GTAVI100/" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <meta property="og:type" content="website" />
@@ -36,167 +39,14 @@
   </script>
 </head>
 <body>
-  <div id="app">
-    <aside id="sidebar" class="sidebar" aria-label="100% Completion Guide and Map Controls">
-      <div class="sidebar-top">
-        <div class="brand-row">
-          <div class="brand-title">
-            <span class="brand-badge">VI</span>
-            <div>
-              <h1>Leonida 100% Route</h1>
-              <p class="brand-sub">Interactive Map &amp; Fastest Guide</p>
-            </div>
-          </div>
-          <div class="brand-actions">
-            <button id="open-storage-btn" class="backup-pill-btn" type="button" title="Export or Import saved progress" aria-label="Save &amp; Restore Progress">💾 Backup</button>
-            <button id="open-about-btn" class="icon-btn" type="button" title="About &amp; Credits" aria-label="About &amp; Credits">?</button>
-          </div>
-        </div>
-
-        <section class="progress-card" aria-label="100% Completion Progress">
-          <div class="progress-header">
-            <span class="progress-label">100% Completion</span>
-            <span id="overall-pct" class="progress-pct">0.0%</span>
-          </div>
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div id="seg-story" class="progress-seg seg-story" style="width: 0%"></div>
-            <div id="seg-tasks" class="progress-seg seg-tasks" style="width: 0%"></div>
-            <div id="seg-explore" class="progress-seg seg-explore" style="width: 0%"></div>
-            <div id="seg-discovery" class="progress-seg seg-discovery" style="width: 0%"></div>
-          </div>
-          <div id="progress-breakdown" class="progress-breakdown"></div>
-        </section>
-
-        <nav class="tab-bar" role="tablist" aria-label="Sidebar views">
-          <button class="tab-btn is-active" data-tab="route" role="tab" aria-selected="true" type="button">100% Route</button>
-          <button class="tab-btn" data-tab="checklist" role="tab" aria-selected="false" type="button">Checklist</button>
-          <button class="tab-btn" data-tab="secrets" role="tab" aria-selected="false" type="button">Secrets</button>
-          <button class="tab-btn" data-tab="explore" role="tab" aria-selected="false" type="button">Explore</button>
-        </nav>
-      </div>
-
-      <div id="data-status-banner" class="data-status-banner" hidden></div>
-
-      <div id="sidebar-content" class="sidebar-content"></div>
-    </aside>
-
-    <button id="toggle-sidebar" class="toggle-sidebar-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true">
-      <span class="toggle-chevron" aria-hidden="true">‹</span>
-    </button>
-
-    <main id="map-container" class="map-container">
-      <div id="map"></div>
-
-      <div id="tileset-control" class="tileset-control" aria-label="Map layer switcher">
-        <button id="tileset-day-btn" class="tileset-btn is-active" data-style="day" type="button">Day</button>
-        <button id="tileset-night-btn" class="tileset-btn" data-style="night" type="button">Night</button>
-      </div>
-
-      <div id="loading-pill" class="loading-pill">
-        <span class="spinner" aria-hidden="true"></span>
-        <span id="loading-pill-text">Loading Leonida map data...</span>
-      </div>
-
-      <section id="step-hud" class="step-hud" hidden aria-label="Active Route Step Navigator"></section>
-
-      <div id="map-context-menu" class="map-context-menu" hidden>
-        <button id="ctx-add-pin" type="button">Add Personal Pin Here</button>
-        <button id="ctx-set-start" type="button">Set Route Start Here</button>
-        <button id="ctx-clear-start" type="button" hidden>Clear Custom Route Start</button>
-        <button id="ctx-copy-coords" type="button">Copy Game Coords (X, Y)</button>
-      </div>
-    </main>
-  </div>
-
-  <dialog id="lightbox-dialog" class="lightbox-dialog" aria-label="Marker Screenshot Preview">
-    <div class="lightbox-inner">
-      <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">✕</button>
-      <img id="lightbox-img" src="" alt="" />
-      <p id="lightbox-caption" class="lightbox-caption"></p>
-    </div>
-  </dialog>
-
-  <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
-    <div class="dialog-head">
-      <h2 id="about-title">About Leonida 100% Route &amp; Map</h2>
-      <button id="about-close-btn" class="icon-btn" type="button" aria-label="Close about dialog">✕</button>
-    </div>
-    <p>A step-by-step <strong>Fastest Route to 100%</strong> planner built on top of a full interactive map of Leonida for <em>Grand Theft Auto VI</em>.</p>
-    <h3>Data &amp; Credits</h3>
-    <ul>
-      <li><strong>Map Imagery</strong>: Rockstar Games</li>
-      <li><strong>Marker &amp; Tile Datasets</strong>: Reused at runtime from <a href="https://jeanropke.github.io/GTAVIMap/" target="_blank" rel="noopener noreferrer">Jean Ropke's GTAVIMap</a> (reusing collected data per their stated data usage notice; this application's source code is written independently from scratch).</li>
-      <li><strong>100% Completion Requirements &amp; Weights</strong>: Based on <a href="https://www.gtabase.com/articles/gta-6/gta-6-100-completion-guide-interactive-checklist" target="_blank" rel="noopener noreferrer">GTABase's GTA 6 100% Completion Guide &amp; Interactive Checklist</a>.</li>
-    </ul>
-    <h3>Tips</h3>
-    <ul>
-      <li>All progress is saved automatically in your browser's <code>localStorage</code>.</li>
-      <li>Use <strong>Space</strong> to mark the active route stop complete &amp; advance, and <strong>Left / Right</strong> arrows to step through stops.</li>
-      <li>Right-click anywhere on the map to add personal notes or set a custom route starting point.</li>
-    </ul>
-  </dialog>
-
-  <dialog id="storage-dialog" class="storage-dialog" aria-labelledby="storage-title">
-    <div class="storage-head">
-      <div>
-        <h2 id="storage-title">Save &amp; Restore Progress</h2>
-        <div class="storage-sub-row">
-          <p class="muted-small">Export your progress to back it up or move between browsers &amp; devices.</p>
-          <span id="storage-size-pill" class="storage-size-pill"></span>
-        </div>
-      </div>
-      <button id="storage-close-btn" class="icon-btn" type="button" aria-label="Close backup dialog">✕</button>
-    </div>
-
-    <div id="storage-stats" class="storage-stats-grid" aria-live="polite"></div>
-
-    <div id="storage-feedback" class="storage-feedback" hidden role="status"></div>
-
-    <section class="storage-section">
-      <h3>Export Backup</h3>
-      <div class="storage-btn-row">
-        <button id="storage-download-btn" type="button" class="btn-primary">⬇ Download .json File</button>
-        <button id="storage-copy-btn" type="button" class="btn-secondary">📋 Copy Backup JSON</button>
-      </div>
-    </section>
-
-    <section class="storage-section">
-      <h3>Import Backup</h3>
-      <div class="storage-mode-toggle" role="radiogroup" aria-label="Import mode">
-        <label class="storage-mode-opt">
-          <input type="radio" name="storage-import-mode" value="replace" checked />
-          <span><strong>Replace</strong> existing progress</span>
-        </label>
-        <label class="storage-mode-opt">
-          <input type="radio" name="storage-import-mode" value="merge" />
-          <span><strong>Merge</strong> with existing progress</span>
-        </label>
-      </div>
-
-      <label id="storage-dropzone" class="storage-dropzone">
-        <input id="storage-file-input" type="file" accept=".json,application/json" hidden />
-        <span class="dropzone-title">Drop a <code>.json</code> backup file here or <strong>click to browse</strong></span>
-      </label>
-
-      <label class="storage-paste-label" for="storage-paste-input">Or paste backup JSON:</label>
-      <textarea id="storage-paste-input" class="storage-textarea" rows="4" placeholder='{"format":"gtavi-100-backup","version":1,...}'></textarea>
-      <div class="storage-btn-row">
-        <button id="storage-paste-import-btn" type="button" class="btn-secondary">⬆ Import Pasted JSON</button>
-      </div>
-    </section>
-
-    <div class="storage-footer">
-      <button id="storage-reset-btn" type="button" class="btn-danger btn-sm">🗑 Reset All Progress</button>
-    </div>
-  </dialog>
-
+  <div id="root"></div>
   <noscript>
-    <div style="padding:24px;max-width:720px;margin:0 auto;font-family:system-ui,sans-serif;color:#f3effa;background:#15101d;">
+    <div style="padding:24px;max-width:720px;margin:0 auto;font-family:system-ui,sans-serif;color:#f3effa;background:#110c19;">
       <h1>GTA 6 100% Completion Guide, Fastest Route &amp; Interactive Map</h1>
       <p>This interactive web app combines a full map of Leonida for Grand Theft Auto VI with an 8-phase fastest route to 100% completion (Story 50%, Tasks &amp; Robberies 27%, Exploration &amp; Activities 20%, and Discovery 3%) and shortest-path regional sweeps.</p>
       <p>Please enable JavaScript to use the interactive map, TSP route optimizer, and progress tracker.</p>
     </div>
   </noscript>
-  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

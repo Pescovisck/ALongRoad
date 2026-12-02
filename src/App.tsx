@@ -1,0 +1,1056 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
+import { Moon, Sun } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
+import { AboutDialog } from './components/AboutDialog';
+import { AddPinDialog } from './components/AddPinDialog';
+import { CommandPalette } from './components/CommandPalette';
+import { LightboxDialog } from './components/LightboxDialog';
+import { MapContextMenu } from './components/MapContextMenu';
+import { Sidebar } from './components/Sidebar';
+import { StepHud } from './components/StepHud';
+import { StorageDialog } from './components/StorageDialog';
+import {
+  CHECKLIST_REQUIREMENTS_MAP,
+  STORY_MISSIONS,
+} from './data/checklistData';
+import {
+  loadCoreMapData,
+  loadDeferredVehicleSpawns,
+} from './data/dataLoader';
+import { MapController, type MapCallbacks } from './map/MapController';
+import {
+  buildCategoryRoute,
+  buildOrderedRoute,
+  buildRegionalCombinedRoute,
+  buildRequirementRoute,
+} from './routing/routeOptimizer';
+import {
+  computeProgress,
+  createDefaultState,
+  isMarkerCompleted,
+  loadState,
+  mergeAppStates,
+  parseBackupJson,
+  saveStateDebounced,
+  saveStateImmediate,
+  summarizeStateStorage,
+} from './state/store';
+import type {
+  ActiveRoute,
+  AppState,
+  GameMarker,
+  GuideStepDef,
+  LoadedMapData,
+  MapStyleId,
+  SecretRouteDef,
+  SidebarTab,
+  ZoneId,
+} from './types';
+
+function celebrate(): void {
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+  confetti({
+    particleCount: 70,
+    spread: 65,
+    origin: { y: 0.72 },
+    colors: ['#ff3b9a', '#00d4ff', '#ffd166', '#2ee59d'],
+  });
+}
+
+export function App() {
+  const [state, setState] = useState<AppState>(() => loadState());
+  const [mapData, setMapData] = useState<LoadedMapData | null>(null);
+  const [activeRoute, setActiveRoute] = useState<ActiveRoute | null>(null);
+  const [currentTab, setCurrentTab] = useState<SidebarTab>('route');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const [loadingText, setLoadingText] = useState<string | null>(
+    'Loading Leonida map data...'
+  );
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  const [storageOpen, setStorageOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<{
+    open: boolean;
+    url: string;
+    caption: string;
+  }>({ open: false, url: '', caption: '' });
+  const [contextPoint, setContextPoint] = useState<{
+    x: number;
+    y: number;
+    lng: number;
+    lat: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const [pinDialogCoords, setPinDialogCoords] = useState<{
+    x: number;
+    y: number;
+    lng: number;
+    lat: number;
+  } | null>(null);
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapCtrlRef = useRef<MapController | null>(null);
+  const prevTotalPctRef = useRef(0);
+
+  // Refs for latest state/callbacks used inside MapController event listeners
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const mapDataRef = useRef(mapData);
+  mapDataRef.current = mapData;
+  const activeRouteRef = useRef(activeRoute);
+  activeRouteRef.current = activeRoute;
+
+  const toggleMarkerState = useCallback(
+    (prevState: AppState, marker: GameMarker, forceComplete?: boolean): AppState => {
+      const data = mapDataRef.current;
+      const currentlyDone = isMarkerCompleted(prevState, marker, data);
+      const nextDone = forceComplete !== undefined ? forceComplete : !currentlyDone;
+      const nextCompleted = { ...prevState.completedMarkers };
+
+      if (marker.uniqueTitle && data) {
+        const cat = data.categoriesByKey.get('native_reading_collectibles');
+        if (cat) {
+          for (const m of cat.markers) {
+            if (m.uniqueTitle === marker.uniqueTitle) {
+              if (nextDone) nextCompleted[m.id] = true;
+              else delete nextCompleted[m.id];
+            }
+          }
+        }
+      }
+
+      if (nextDone) nextCompleted[marker.id] = true;
+      else delete nextCompleted[marker.id];
+
+      return { ...prevState, completedMarkers: nextCompleted };
+    },
+    []
+  );
+
+  const getStartPoint = useCallback(
+    (override?: { x: number; y: number; label?: string } | null) => {
+      if (override) return override;
+      const cs = stateRef.current.settings.customStart;
+      if (cs) return { x: cs.x, y: cs.y, label: 'Custom Start' };
+      return null;
+    },
+    []
+  );
+
+  const activateRoute = useCallback(
+    (route: ActiveRoute | null, emptyMsg?: string) => {
+      mapCtrlRef.current?.closePopup();
+      if (!route || route.stops.length === 0) {
+        setActiveRoute(null);
+        if (emptyMsg) toast.info(emptyMsg);
+        return;
+      }
+
+      setActiveRoute(route);
+      setState((prev) => {
+        const nextVis = { ...prev.visibleCategories };
+        for (const s of route.stops) {
+          nextVis[s.marker.categoryKey] = true;
+        }
+        return { ...prev, visibleCategories: nextVis };
+      });
+
+      if (typeof window !== 'undefined' && window.innerWidth <= 760) {
+        setSidebarCollapsed(true);
+      }
+
+      mapCtrlRef.current?.fitRouteBounds(route);
+      if (stateRef.current.settings.autoAdvanceCamera && route.stops[route.currentIndex]) {
+        const stopMarker = route.stops[route.currentIndex].marker;
+        window.setTimeout(() => {
+          if (activeRouteRef.current?.id === route.id) {
+            mapCtrlRef.current?.flyToMarker(stopMarker, 13);
+          }
+        }, 650);
+      }
+    },
+    []
+  );
+
+  const mapCallbacksRef = useRef<MapCallbacks>(null!);
+  mapCallbacksRef.current = {
+    onToggleMarkerComplete: (marker) => {
+      setState((prev) => toggleMarkerState(prev, marker));
+    },
+    onToggleVaultComplete: (marker) => {
+      setState((prev) => {
+        const nextVaults = { ...prev.completedVaults };
+        const nextMarkers = { ...prev.completedMarkers };
+        if (nextVaults[marker.id]) {
+          delete nextVaults[marker.id];
+        } else {
+          nextVaults[marker.id] = true;
+          nextMarkers[marker.id] = true;
+        }
+        return {
+          ...prev,
+          completedVaults: nextVaults,
+          completedMarkers: nextMarkers,
+        };
+      });
+    },
+    onToggleMeditationPartner: (marker) => {
+      setState((prev) => {
+        const nextPartner = { ...prev.completedMeditationsPartner };
+        const nextMarkers = { ...prev.completedMarkers };
+        if (nextPartner[marker.id]) {
+          delete nextPartner[marker.id];
+        } else {
+          nextPartner[marker.id] = true;
+          nextMarkers[marker.id] = true;
+        }
+        return {
+          ...prev,
+          completedMeditationsPartner: nextPartner,
+          completedMarkers: nextMarkers,
+        };
+      });
+    },
+    onStartRouteFromMarker: (marker) => {
+      const data = mapDataRef.current;
+      if (!data) return;
+      const nextCustomStart = {
+        x: marker.x,
+        y: marker.y,
+        lng: marker.lng,
+        lat: marker.lat,
+      };
+      const nextState: AppState = {
+        ...stateRef.current,
+        settings: { ...stateRef.current.settings, customStart: nextCustomStart },
+      };
+      setState(nextState);
+
+      const start = { x: marker.x, y: marker.y, label: marker.name };
+      const curRoute = activeRouteRef.current;
+      if (curRoute && curRoute.requirementIds.length > 0) {
+        const rebuilt = buildRequirementRoute(
+          curRoute.requirementIds,
+          curRoute.title,
+          curRoute.subtitle,
+          data,
+          nextState,
+          start
+        );
+        activateRoute(rebuilt);
+        return;
+      }
+
+      let reqId: string | undefined;
+      for (const [id, def] of CHECKLIST_REQUIREMENTS_MAP.entries()) {
+        if (def.categoryKeys.includes(marker.categoryKey)) {
+          reqId = id;
+          break;
+        }
+      }
+      if (reqId) {
+        const def = CHECKLIST_REQUIREMENTS_MAP.get(reqId)!;
+        const route = buildRequirementRoute(
+          [reqId],
+          def.title,
+          def.tip,
+          data,
+          nextState,
+          start
+        );
+        activateRoute(route);
+      } else {
+        const route = buildCategoryRoute(
+          [marker.categoryKey],
+          data.categoriesByKey.get(marker.categoryKey)?.name || marker.categoryKey,
+          'Shortest path from selected marker',
+          data,
+          nextState,
+          start
+        );
+        activateRoute(route);
+      }
+    },
+    onSelectRouteStop: (index) => {
+      setActiveRoute((prev) => {
+        if (!prev || index < 0 || index >= prev.stops.length) return prev;
+        return { ...prev, currentIndex: index };
+      });
+    },
+    onDeleteCustomPin: (pinId) => {
+      setState((prev) => ({
+        ...prev,
+        customPins: prev.customPins.filter((p) => p.id !== pinId),
+      }));
+    },
+    onOpenScreenshot: (url, caption) => {
+      setLightbox({ open: true, url, caption });
+    },
+    onMapContextMenu: (info) => {
+      setContextPoint(info);
+    },
+    onMapClickBlank: () => {
+      setContextPoint(null);
+    },
+  };
+
+  // Mount MapLibre MapController once
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+    const ctrl = new MapController(
+      mapContainerRef.current,
+      stateRef.current.settings.mapStyle,
+      {
+        onToggleMarkerComplete: (m) =>
+          mapCallbacksRef.current.onToggleMarkerComplete(m),
+        onToggleVaultComplete: (m) =>
+          mapCallbacksRef.current.onToggleVaultComplete(m),
+        onToggleMeditationPartner: (m) =>
+          mapCallbacksRef.current.onToggleMeditationPartner(m),
+        onStartRouteFromMarker: (m) =>
+          mapCallbacksRef.current.onStartRouteFromMarker(m),
+        onSelectRouteStop: (i) => mapCallbacksRef.current.onSelectRouteStop(i),
+        onDeleteCustomPin: (id) =>
+          mapCallbacksRef.current.onDeleteCustomPin(id),
+        onOpenScreenshot: (u, c) =>
+          mapCallbacksRef.current.onOpenScreenshot(u, c),
+        onMapContextMenu: (info) =>
+          mapCallbacksRef.current.onMapContextMenu(info),
+        onMapClickBlank: () => mapCallbacksRef.current.onMapClickBlank(),
+      }
+    );
+    mapCtrlRef.current = ctrl;
+    return () => {
+      ctrl.destroy();
+      mapCtrlRef.current = null;
+    };
+  }, []);
+
+  // Bootstrap datasets
+  const bootstrapData = useCallback(async () => {
+    setDataError(null);
+    setLoadingText('Loading Leonida map data...');
+    try {
+      const loaded = await loadCoreMapData((done, total) => {
+        setLoadingText(`Loading Leonida datasets (${done}/${total})...`);
+      });
+      setMapData(loaded);
+      setLoadingText(null);
+      mapCtrlRef.current?.syncDistricts(
+        loaded.districts,
+        stateRef.current.settings.showDistricts
+      );
+    } catch (err) {
+      console.error('Failed to load map datasets:', err);
+      setLoadingText(null);
+      setDataError('Could not load GTAVIMap datasets. Check connection and retry.');
+    }
+  }, []);
+
+  useEffect(() => {
+    bootstrapData();
+  }, [bootstrapData]);
+
+  // Persist state and sync MapLibre layers whenever state/data/route change
+  useEffect(() => {
+    saveStateDebounced(state);
+    const ctrl = mapCtrlRef.current;
+    if (ctrl) {
+      if (mapData) {
+        ctrl.syncMarkers(mapData, state, activeRoute);
+      }
+      ctrl.syncRoute(activeRoute);
+      ctrl.syncCustomPins(state.customPins);
+      ctrl.syncStartPoint(state.settings.customStart);
+    }
+
+    const snap = computeProgress(state, mapData);
+    if (prevTotalPctRef.current < 100 && snap.totalPercent >= 100) {
+      celebrate();
+      toast.success('100.0% Complete — "A Long Road" Unlocked!');
+    }
+    prevTotalPctRef.current = snap.totalPercent;
+  }, [state, mapData, activeRoute]);
+
+  // Sync tileset style and district labels on settings change
+  useEffect(() => {
+    mapCtrlRef.current?.setStyle(state.settings.mapStyle);
+  }, [state.settings.mapStyle]);
+
+  useEffect(() => {
+    const updatePadding = () => {
+      const isDesktop = window.innerWidth >= 768;
+      mapCtrlRef.current?.setLeftPadding(isDesktop && !sidebarCollapsed ? 390 : 0);
+    };
+    updatePadding();
+    window.addEventListener('resize', updatePadding);
+    return () => window.removeEventListener('resize', updatePadding);
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (mapData) {
+      mapCtrlRef.current?.syncDistricts(
+        mapData.districts,
+        state.settings.showDistricts
+      );
+    }
+  }, [mapData, state.settings.showDistricts]);
+
+  // Close context menu on window click
+  useEffect(() => {
+    if (!contextPoint) return;
+    const onWinClick = (e: MouseEvent) => {
+      const menuEl = document.getElementById('map-context-menu');
+      if (menuEl && !menuEl.contains(e.target as Node)) {
+        setContextPoint(null);
+      }
+    };
+    window.addEventListener('click', onWinClick);
+    return () => window.removeEventListener('click', onWinClick);
+  }, [contextPoint]);
+
+  const handleStartStepRoute = useCallback(
+    (step: GuideStepDef) => {
+      if (!mapData) return;
+      const start = getStartPoint();
+
+      if (step.routeKind === 'regional_sweep' && step.zoneId) {
+        const route = buildRegionalCombinedRoute(
+          step.zoneId,
+          mapData,
+          state,
+          start
+        );
+        activateRoute(
+          route,
+          'All optimal collectibles in this region are already completed!'
+        );
+        return;
+      }
+
+      if (step.routeKind === 'categories' && step.categoryKeys?.length) {
+        const route = buildCategoryRoute(
+          step.categoryKeys,
+          step.title,
+          step.subtitle,
+          mapData,
+          state,
+          start,
+          step.requirementIds
+        );
+        activateRoute(
+          route,
+          'All markers for this step are already completed!'
+        );
+        return;
+      }
+
+      if (step.requirementIds.length > 0) {
+        const route = buildRequirementRoute(
+          step.requirementIds,
+          step.title,
+          step.subtitle,
+          mapData,
+          state,
+          start
+        );
+        activateRoute(route, 'This requirement is already complete!');
+      }
+    },
+    [mapData, state, getStartPoint, activateRoute]
+  );
+
+  const handleFilterStepMap = useCallback((step: GuideStepDef) => {
+    const keys = new Set<string>(step.categoryKeys || []);
+    for (const rid of step.requirementIds) {
+      const def = CHECKLIST_REQUIREMENTS_MAP.get(rid);
+      def?.categoryKeys.forEach((k) => keys.add(k));
+      def?.focusCategoryKeys?.forEach((k) => keys.add(k));
+    }
+    if (keys.size > 0) {
+      const nextVis: Record<string, true> = {};
+      keys.forEach((k) => {
+        nextVis[k] = true;
+      });
+      setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+      toast.info(`Showing ${keys.size} category layer(s) on map`);
+    }
+  }, []);
+
+  const handleStartSecretRoute = useCallback(
+    (def: SecretRouteDef) => {
+      if (!mapData) return;
+      const route = def.ordered
+        ? buildOrderedRoute(
+            def.categoryKeys,
+            def.title,
+            def.subtitle,
+            mapData,
+            state
+          )
+        : buildCategoryRoute(
+            def.categoryKeys,
+            def.title,
+            def.subtitle,
+            mapData,
+            state,
+            getStartPoint()
+          );
+      activateRoute(route, `All stops for "${def.title}" are already completed!`);
+    },
+    [mapData, state, getStartPoint, activateRoute]
+  );
+
+  const handleHudPrev = useCallback(() => {
+    mapCtrlRef.current?.closePopup();
+    setActiveRoute((prev) => {
+      if (!prev || prev.currentIndex <= 0) return prev;
+      const nextIdx = prev.currentIndex - 1;
+      if (stateRef.current.settings.autoAdvanceCamera) {
+        mapCtrlRef.current?.flyToMarker(prev.stops[nextIdx].marker, 13);
+      }
+      return { ...prev, currentIndex: nextIdx };
+    });
+  }, []);
+
+  const handleHudCompleteAndNext = useCallback(() => {
+    mapCtrlRef.current?.closePopup();
+    const cur = activeRouteRef.current;
+    if (!cur) return;
+    const currStop = cur.stops[cur.currentIndex];
+    if (currStop) {
+      setState((prev) => {
+        if (currStop.linkedReqId === 'vaults_hit') {
+          return {
+            ...prev,
+            completedVaults: { ...prev.completedVaults, [currStop.markerId]: true },
+            completedMarkers: {
+              ...prev.completedMarkers,
+              [currStop.markerId]: true,
+            },
+          };
+        }
+        return toggleMarkerState(prev, currStop.marker, true);
+      });
+    }
+
+    if (cur.currentIndex < cur.stops.length - 1) {
+      const nextIdx = cur.currentIndex + 1;
+      setActiveRoute((prev) =>
+        prev ? { ...prev, currentIndex: nextIdx } : null
+      );
+      if (stateRef.current.settings.autoAdvanceCamera) {
+        mapCtrlRef.current?.flyToMarker(cur.stops[nextIdx].marker, 13);
+      }
+    } else {
+      const finishedTitle = cur.title;
+      setActiveRoute(null);
+      celebrate();
+      toast.success(`Route complete: ${finishedTitle}!`);
+    }
+  }, [toggleMarkerState]);
+
+  const handleHudSkipNext = useCallback(() => {
+    mapCtrlRef.current?.closePopup();
+    setActiveRoute((prev) => {
+      if (!prev || prev.currentIndex >= prev.stops.length - 1) return prev;
+      const nextIdx = prev.currentIndex + 1;
+      if (stateRef.current.settings.autoAdvanceCamera) {
+        mapCtrlRef.current?.flyToMarker(prev.stops[nextIdx].marker, 13);
+      }
+      return { ...prev, currentIndex: nextIdx };
+    });
+  }, []);
+
+  // Global keyboard shortcuts (Ctrl+K, Space, Arrows)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdkOpen((v) => !v);
+        return;
+      }
+
+      if (storageOpen || aboutOpen || cmdkOpen || lightbox.open || pinDialogCoords) {
+        return;
+      }
+
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!activeRouteRef.current) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleHudCompleteAndNext();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        handleHudSkipNext();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        handleHudPrev();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    storageOpen,
+    aboutOpen,
+    cmdkOpen,
+    lightbox.open,
+    pinDialogCoords,
+    handleHudCompleteAndNext,
+    handleHudSkipNext,
+    handleHudPrev,
+  ]);
+
+  const handleImportJson = (
+    rawText: string,
+    mode: 'replace' | 'merge'
+  ): string => {
+    const { state: parsedState } = parseBackupJson(rawText);
+    const nextState =
+      mode === 'merge' ? mergeAppStates(state, parsedState) : parsedState;
+    setState(nextState);
+    setActiveRoute(null);
+    saveStateImmediate(nextState);
+    const stats = summarizeStateStorage(nextState);
+    const snap = computeProgress(nextState, mapData);
+    const verb = mode === 'merge' ? 'Merged' : 'Restored';
+    return `${verb} backup: ${stats.missionsCount} missions, ${stats.markersCount} markers, ${stats.pinsCount} pins (${snap.totalPercent.toFixed(1)}% total).`;
+  };
+
+  const handleResetProgress = (): boolean => {
+    if (
+      !window.confirm('Reset all 100% completion progress, missions, and pins?')
+    ) {
+      return false;
+    }
+    const fresh = createDefaultState();
+    setState(fresh);
+    setActiveRoute(null);
+    saveStateImmediate(fresh);
+    toast.info('All progress reset to 0%.');
+    return true;
+  };
+
+  const handleShowAll100 = () => {
+    const nextVis: Record<string, true> = {};
+    for (const req of CHECKLIST_REQUIREMENTS_MAP.values()) {
+      for (const k of req.categoryKeys) nextVis[k] = true;
+      for (const k of req.focusCategoryKeys || []) nextVis[k] = true;
+    }
+    setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+  };
+
+  const handleHideAll = () => {
+    setState((prev) => ({ ...prev, visibleCategories: {} }));
+  };
+
+  const handleSelectMarker = (marker: GameMarker) => {
+    setState((prev) => ({
+      ...prev,
+      visibleCategories: {
+        ...prev.visibleCategories,
+        [marker.categoryKey]: true,
+      },
+    }));
+    window.setTimeout(() => {
+      mapCtrlRef.current?.flyToMarker(marker, 14);
+      mapCtrlRef.current?.openMarkerPopup(marker);
+    }, 30);
+  };
+
+  const setMapStyle = (styleId: MapStyleId) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, mapStyle: styleId },
+    }));
+  };
+
+  return (
+    <div id="app" className="relative flex h-full w-full overflow-hidden">
+      <Toaster theme="dark" position="top-center" richColors />
+
+      <Sidebar
+        state={state}
+        data={mapData}
+        activeRoute={activeRoute}
+        currentTab={currentTab}
+        collapsed={sidebarCollapsed}
+        dataError={dataError}
+        onRetryLoad={bootstrapData}
+        onChangeTab={setCurrentTab}
+        onToggleCollapsed={() => {
+          setSidebarCollapsed((v) => !v);
+        }}
+        onOpenBackupModal={() => setStorageOpen(true)}
+        onOpenAboutModal={() => setAboutOpen(true)}
+        onOpenCommandPalette={() => setCmdkOpen(true)}
+        onStartStepRoute={handleStartStepRoute}
+        onFilterStepMap={handleFilterStepMap}
+        onStartRequirementRoute={(reqId) => {
+          if (!mapData) return;
+          const def = CHECKLIST_REQUIREMENTS_MAP.get(reqId);
+          if (!def) return;
+          const route = buildRequirementRoute(
+            [reqId],
+            def.title,
+            def.tip,
+            mapData,
+            state,
+            getStartPoint()
+          );
+          activateRoute(route, `${def.title} is already complete!`);
+        }}
+        onFocusCategoriesOnMap={(catKeys) => {
+          const nextVis: Record<string, true> = {};
+          for (const k of catKeys) nextVis[k] = true;
+          setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+          toast.info(`Map filtered to ${catKeys.length} category layer(s)`);
+        }}
+        onToggleMission={(missionId) => {
+          setState((prev) => {
+            const next = { ...prev.completedMissions };
+            if (next[missionId]) delete next[missionId];
+            else next[missionId] = true;
+            return { ...prev, completedMissions: next };
+          });
+        }}
+        onToggleChapter={(chapter, markComplete) => {
+          setState((prev) => {
+            const next = { ...prev.completedMissions };
+            for (const m of STORY_MISSIONS) {
+              if (m.chapter === chapter) {
+                if (markComplete) next[m.id] = true;
+                else delete next[m.id];
+              }
+            }
+            return { ...prev, completedMissions: next };
+          });
+        }}
+        onToggleVideoGame={(vgId) => {
+          setState((prev) => {
+            const next = { ...prev.completedVideoGames };
+            if (next[vgId]) delete next[vgId];
+            else next[vgId] = true;
+            return { ...prev, completedVideoGames: next };
+          });
+        }}
+        onSetManualCount={(reqId, val) => {
+          setState((prev) => ({
+            ...prev,
+            manualCounts: { ...prev.manualCounts, [reqId]: val },
+          }));
+        }}
+        onToggleCategory={(catKey) => {
+          setState((prev) => {
+            const next = { ...prev.visibleCategories };
+            if (next[catKey]) delete next[catKey];
+            else next[catKey] = true;
+            return { ...prev, visibleCategories: next };
+          });
+        }}
+        onShowAll100Categories={handleShowAll100}
+        onHideAllCategories={handleHideAll}
+        onRouteVisibleMarkers={() => {
+          if (!mapData) return;
+          const keys = Object.keys(state.visibleCategories).filter(
+            (k) => state.visibleCategories[k]
+          );
+          if (keys.length === 0) {
+            toast.info('Toggle at least 1 category on first!');
+            return;
+          }
+          const route = buildCategoryRoute(
+            keys,
+            'Custom Visible Markers Route',
+            `${keys.length} active map categories`,
+            mapData,
+            state,
+            getStartPoint()
+          );
+          activateRoute(
+            route,
+            'No incomplete markers in the currently visible categories!'
+          );
+        }}
+        onLoadVehicleSpawns={async () => {
+          if (!mapData) return;
+          setLoadingText('Loading 398 vehicle spawn categories...');
+          const nextData = await loadDeferredVehicleSpawns(mapData);
+          setMapData(nextData);
+          setLoadingText(null);
+          toast.success('Loaded all 17,097 map markers!');
+        }}
+        onSelectMarkerFromSearch={handleSelectMarker}
+        onToggleSetting={(key) => {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, [key]: !prev.settings[key] },
+          }));
+        }}
+        onClearCustomStart={() => {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, customStart: null },
+          }));
+        }}
+        onDeletePin={(pinId) => {
+          setState((prev) => ({
+            ...prev,
+            customPins: prev.customPins.filter((p) => p.id !== pinId),
+          }));
+        }}
+        onFlyToPin={(pinId) => {
+          const pin = state.customPins.find((p) => p.id === pinId);
+          if (!pin) return;
+          mapCtrlRef.current?.flyToMarker(
+            {
+              ...pin,
+              id: pin.id,
+              key: pin.id,
+              categoryKey: 'custom',
+              groupKey: 'custom',
+              name: pin.title,
+              description: pin.note,
+              hint: '',
+              icon: 'fallback_blip',
+              color: null,
+              scale: 1,
+              collectible: false,
+              z: 0,
+              screenshotUrl: null,
+              regionId: 'vice_city',
+              regionName: 'Leonida',
+              zoneId: 'vice_metro',
+              zoneName: 'Vice City & Vice Beach',
+              uniqueTitle: null,
+            },
+            14
+          );
+        }}
+        onStartRegionalSweep={(zoneId: ZoneId) => {
+          if (!mapData) return;
+          const route = buildRegionalCombinedRoute(
+            zoneId,
+            mapData,
+            state,
+            getStartPoint()
+          );
+          activateRoute(
+            route,
+            'All optimal collectibles in this region are already completed!'
+          );
+        }}
+        onStartSecretRoute={handleStartSecretRoute}
+        onFilterSecretRoute={(def) => {
+          const nextVis: Record<string, true> = {};
+          for (const k of def.categoryKeys) nextVis[k] = true;
+          setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+          toast.info(`Showing ${def.title} on map`);
+        }}
+      />
+
+      <main id="map-container" className="relative h-full w-full">
+        <div ref={mapContainerRef} id="map" className="h-full w-full" />
+
+        <div
+          id="tileset-control"
+          aria-label="Map layer switcher"
+          className="absolute right-[52px] top-2.5 z-15 flex gap-0.5 rounded-lg border border-[#3a2d4f] bg-[#15101d]/90 p-0.5 backdrop-blur-md"
+        >
+          <button
+            id="tileset-day-btn"
+            type="button"
+            onClick={() => setMapStyle('day')}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              state.settings.mapStyle === 'day'
+                ? 'bg-[#ff3b9a] text-white'
+                : 'text-[#a89bc0] hover:text-white'
+            }`}
+          >
+            <Sun className="h-3 w-3" /> Day
+          </button>
+          <button
+            id="tileset-night-btn"
+            type="button"
+            onClick={() => setMapStyle('night')}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              state.settings.mapStyle === 'night'
+                ? 'bg-[#ff3b9a] text-white'
+                : 'text-[#a89bc0] hover:text-white'
+            }`}
+          >
+            <Moon className="h-3 w-3" /> Night
+          </button>
+        </div>
+
+        {loadingText && (
+          <div
+            id="loading-pill"
+            className={`absolute left-1/2 top-3.5 z-15 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#3a2d4f] bg-[#15101d]/92 px-3.5 py-1.5 text-xs shadow-lg transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              sidebarCollapsed
+                ? 'md:-translate-x-1/2'
+                : 'md:translate-x-[calc(-50%+195px)]'
+            }`}
+          >
+            <span
+              className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/25 border-t-[#ff3b9a]"
+              aria-hidden="true"
+            />
+            <span>{loadingText}</span>
+          </div>
+        )}
+
+        <StepHud
+          route={activeRoute}
+          state={state}
+          data={mapData}
+          sidebarCollapsed={sidebarCollapsed}
+          onPrev={handleHudPrev}
+          onCompleteAndNext={handleHudCompleteAndNext}
+          onSkipNext={handleHudSkipNext}
+          onCenterCurrent={() => {
+            const s = activeRoute?.stops[activeRoute.currentIndex];
+            if (s) mapCtrlRef.current?.flyToMarker(s.marker, 14);
+          }}
+          onFitAll={() => {
+            if (activeRoute) mapCtrlRef.current?.fitRouteBounds(activeRoute);
+          }}
+          onExitRoute={() => {
+            mapCtrlRef.current?.closePopup();
+            setActiveRoute(null);
+          }}
+          onJumpToStop={(index) => {
+            mapCtrlRef.current?.closePopup();
+            setActiveRoute((prev) => {
+              if (!prev || index < 0 || index >= prev.stops.length) return prev;
+              mapCtrlRef.current?.flyToMarker(prev.stops[index].marker, 13.5);
+              return { ...prev, currentIndex: index };
+            });
+          }}
+          onOpenScreenshot={(url, caption) =>
+            setLightbox({ open: true, url, caption })
+          }
+        />
+
+        <MapContextMenu
+          point={contextPoint}
+          hasCustomStart={Boolean(state.settings.customStart)}
+          onAddPin={() => {
+            if (!contextPoint) return;
+            setPinDialogCoords({
+              x: contextPoint.x,
+              y: contextPoint.y,
+              lng: contextPoint.lng,
+              lat: contextPoint.lat,
+            });
+            setContextPoint(null);
+          }}
+          onSetStart={() => {
+            if (!contextPoint) return;
+            setState((prev) => ({
+              ...prev,
+              settings: {
+                ...prev.settings,
+                customStart: {
+                  x: contextPoint.x,
+                  y: contextPoint.y,
+                  lng: contextPoint.lng,
+                  lat: contextPoint.lat,
+                },
+              },
+            }));
+            setContextPoint(null);
+            toast.success('Route start point updated!');
+          }}
+          onClearStart={() => {
+            setState((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, customStart: null },
+            }));
+            setContextPoint(null);
+          }}
+          onCopyCoords={() => {
+            if (!contextPoint) return;
+            const txt = `${contextPoint.x.toFixed(2)}, ${contextPoint.y.toFixed(2)}`;
+            navigator.clipboard?.writeText(txt).catch(() => {});
+            setContextPoint(null);
+            toast.success(`Copied coords: ${txt}`);
+          }}
+        />
+      </main>
+
+      <StorageDialog
+        open={storageOpen}
+        onOpenChange={setStorageOpen}
+        state={state}
+        mapData={mapData}
+        onImportJson={handleImportJson}
+        onResetProgress={handleResetProgress}
+      />
+
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+
+      <LightboxDialog
+        open={lightbox.open}
+        url={lightbox.url}
+        caption={lightbox.caption}
+        onOpenChange={(open) => setLightbox((prev) => ({ ...prev, open }))}
+      />
+
+      <AddPinDialog
+        open={Boolean(pinDialogCoords)}
+        coords={pinDialogCoords}
+        onOpenChange={(open) => {
+          if (!open) setPinDialogCoords(null);
+        }}
+        onSubmit={(title, note) => {
+          if (!pinDialogCoords) return;
+          setState((prev) => ({
+            ...prev,
+            customPins: [
+              ...prev.customPins,
+              {
+                id: `pin_${Date.now()}`,
+                title,
+                note,
+                x: pinDialogCoords.x,
+                y: pinDialogCoords.y,
+                lng: pinDialogCoords.lng,
+                lat: pinDialogCoords.lat,
+                createdAt: Date.now(),
+              },
+            ],
+          }));
+          toast.success(`Added pin "${title}"`);
+        }}
+      />
+
+      <CommandPalette
+        open={cmdkOpen}
+        onOpenChange={setCmdkOpen}
+        data={mapData}
+        mapStyle={state.settings.mapStyle}
+        onStartStepRoute={handleStartStepRoute}
+        onStartSecretRoute={handleStartSecretRoute}
+        onSelectMarker={handleSelectMarker}
+        onToggleMapStyle={() =>
+          setMapStyle(state.settings.mapStyle === 'day' ? 'night' : 'day')
+        }
+        onOpenBackup={() => setStorageOpen(true)}
+        onShowAll100={handleShowAll100}
+        onHideAll={handleHideAll}
+      />
+    </div>
+  );
+}
