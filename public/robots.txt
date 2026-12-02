@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pescovisck.github.io/GTAVI100/sitemap.xml

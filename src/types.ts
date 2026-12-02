@@ -1,0 +1,204 @@
+export type MapStyleId = 'day' | 'night';
+
+export type SidebarTab = 'route' | 'checklist' | 'explore';
+
+export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kalaga';
+
+export type ChecklistSectionId = 'story' | 'tasks' | 'exploration' | 'discovery';
+
+export interface GameMarker {
+  id: string; // `${categoryKey}::${key}`
+  key: string;
+  categoryKey: string;
+  groupKey: string;
+  name: string;
+  description: string;
+  hint: string;
+  icon: string;
+  color: string | null;
+  scale: number;
+  collectible: boolean;
+  x: number;
+  y: number;
+  z: number;
+  lng: number;
+  lat: number;
+  screenshotUrl: string | null;
+  regionId: string;
+  regionName: string;
+  zoneId: ZoneId;
+  zoneName: string;
+  uniqueTitle: string | null; // For deduplicating reading collectibles
+}
+
+export interface MarkerCategory {
+  key: string;
+  name: string;
+  groupKey: string;
+  groupName: string;
+  icon: string;
+  color: string | null;
+  collectible: boolean;
+  markers: GameMarker[];
+  isVehicleSpawn?: boolean;
+}
+
+export interface DistrictLabel {
+  key: string;
+  title: string;
+  x: number;
+  y: number;
+  lng: number;
+  lat: number;
+  minZoom: number;
+  maxZoom: number;
+  importance: 'major' | 'minor';
+}
+
+export interface LoadedMapData {
+  categories: MarkerCategory[];
+  categoriesByKey: Map<string, MarkerCategory>;
+  markers: GameMarker[];
+  markersById: Map<string, GameMarker>;
+  districts: DistrictLabel[];
+  vehicleSpawnsLoaded: boolean;
+}
+
+export interface StoryMission {
+  id: string;
+  chapter: number;
+  number: number;
+  name: string;
+  unlockNote?: string;
+}
+
+export type SyncMode =
+  | 'markers'
+  | 'vaults'
+  | 'card_sets'
+  | 'unique_titles'
+  | 'meditations'
+  | 'hybrid_optional'
+  | 'manual_count'
+  | 'manual_currency'
+  | 'video_games';
+
+export interface ChecklistRequirementDef {
+  id: string;
+  section: ChecklistSectionId;
+  title: string;
+  weight: number; // % out of 100
+  target: number;
+  totalAvailable: number;
+  unit: 'count' | 'sets' | 'currency';
+  syncMode: SyncMode;
+  categoryKeys: string[];
+  focusCategoryKeys?: string[];
+  tip: string;
+  manualLabel?: string;
+  manualMax?: number;
+  quickIncrements?: number[];
+}
+
+export interface GuideStepDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  requirementIds: string[];
+  categoryKeys?: string[];
+  zoneId?: ZoneId;
+  routeKind?: 'requirement' | 'regional_sweep' | 'categories' | 'none';
+  tip: string;
+  estPercentGain: string;
+}
+
+export interface GuidePhaseDef {
+  id: string;
+  number: number;
+  title: string;
+  pctRange: string;
+  summary: string;
+  steps: GuideStepDef[];
+}
+
+export interface RouteStop {
+  markerId: string;
+  marker: GameMarker;
+  index: number;
+  legDistance: number; // in game units (~meters)
+  cumulativeDistance: number;
+  bearingFromPrev: string;
+  linkedReqId: string | null;
+}
+
+export interface ActiveRoute {
+  id: string;
+  title: string;
+  subtitle: string;
+  stops: RouteStop[];
+  currentIndex: number;
+  totalDistance: number;
+  startPoint: { x: number; y: number; label: string } | null;
+  requirementIds: string[];
+}
+
+export interface CustomPin {
+  id: string;
+  title: string;
+  note: string;
+  x: number;
+  y: number;
+  lng: number;
+  lat: number;
+  createdAt: number;
+}
+
+export interface AppSettings {
+  mapStyle: MapStyleId;
+  hideCompleted: boolean;
+  showDistricts: boolean;
+  autoAdvanceCamera: boolean;
+  customStart: { x: number; y: number; lng: number; lat: number } | null;
+}
+
+export interface AppState {
+  completedMarkers: Record<string, true>;
+  completedVaults: Record<string, true>;
+  completedMeditationsPartner: Record<string, true>;
+  completedMissions: Record<string, true>;
+  completedVideoGames: Record<string, true>;
+  manualCounts: Record<string, number>;
+  visibleCategories: Record<string, true>;
+  customPins: CustomPin[];
+  settings: AppSettings;
+}
+
+export interface CardSetProgress {
+  categoryKey: string;
+  name: string;
+  completed: number;
+  total: number;
+  remaining: number;
+  isComplete: boolean;
+  recommendedSkip: boolean;
+}
+
+export interface RequirementProgress {
+  def: ChecklistRequirementDef;
+  current: number;
+  target: number;
+  percentOf100: number;
+  isComplete: boolean;
+}
+
+export interface ProgressSnapshot {
+  totalPercent: number;
+  storyPercent: number;
+  storyCompletedCount: number;
+  storyTotalCount: number;
+  tasksPercent: number;
+  explorationPercent: number;
+  discoveryPercent: number;
+  requirements: Map<string, RequirementProgress>;
+  cardSets: CardSetProgress[];
+}

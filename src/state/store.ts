@@ -1,0 +1,301 @@
+import {
+  CARD_SET_CATEGORIES,
+  CHECKLIST_REQUIREMENTS,
+  STORY_MISSIONS,
+  VIDEO_GAME_ITEMS,
+} from '../data/checklistData';
+import type {
+  AppState,
+  CardSetProgress,
+  ChecklistRequirementDef,
+  GameMarker,
+  LoadedMapData,
+  ProgressSnapshot,
+  RequirementProgress,
+} from '../types';
+
+const STORAGE_KEY = 'gtavi_100_guide_v1';
+
+export function createDefaultState(): AppState {
+  return {
+    completedMarkers: {},
+    completedVaults: {},
+    completedMeditationsPartner: {},
+    completedMissions: {},
+    completedVideoGames: {},
+    manualCounts: {},
+    visibleCategories: {
+      // Show high-interest 100% categories by default so the map immediately looks rich
+      criminals: true,
+      big_banks: true,
+      native_region_banks: true,
+      native_region_payday_loans: true,
+      native_cocaine_flamingos: true,
+      native_underwater_discoveries: true,
+      native_kentons_treasures: true,
+      native_meditations: true,
+      native_unique_playlists: true,
+      top_fun_drones: true,
+    },
+    customPins: [],
+    settings: {
+      mapStyle: 'day',
+      hideCompleted: false,
+      showDistricts: true,
+      autoAdvanceCamera: true,
+      customStart: null,
+    },
+  };
+}
+
+export function loadState(): AppState {
+  const def = createDefaultState();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return def;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    return {
+      completedMarkers: parsed.completedMarkers || {},
+      completedVaults: parsed.completedVaults || {},
+      completedMeditationsPartner: parsed.completedMeditationsPartner || {},
+      completedMissions: parsed.completedMissions || {},
+      completedVideoGames: parsed.completedVideoGames || {},
+      manualCounts: parsed.manualCounts || {},
+      visibleCategories: parsed.visibleCategories || def.visibleCategories,
+      customPins: Array.isArray(parsed.customPins) ? parsed.customPins : [],
+      settings: {
+        ...def.settings,
+        ...(parsed.settings || {}),
+      },
+    };
+  } catch {
+    return def;
+  }
+}
+
+let saveTimer: number | null = null;
+export function saveStateDebounced(state: AppState): void {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+  }
+  saveTimer = window.setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      console.warn('Could not persist state to localStorage:', err);
+    }
+  }, 150);
+}
+
+export function saveStateImmediate(state: AppState): void {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('Could not persist state to localStorage:', err);
+  }
+}
+
+export function isMarkerCompleted(state: AppState, marker: GameMarker, data?: LoadedMapData | null): boolean {
+  if (state.completedMarkers[marker.id]) return true;
+  // For reading collectibles, completing any duplicate copy marks that unique title satisfied
+  if (marker.uniqueTitle && data) {
+    const cat = data.categoriesByKey.get('native_reading_collectibles');
+    if (cat) {
+      for (const m of cat.markers) {
+        if (m.uniqueTitle === marker.uniqueTitle && state.completedMarkers[m.id]) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function getRequirementLinkedMarkerCompletedCount(
+  req: ChecklistRequirementDef,
+  state: AppState,
+  data: LoadedMapData | null
+): number {
+  if (!data) return 0;
+
+  if (req.syncMode === 'vaults') {
+    const bigBanks = data.categoriesByKey.get('big_banks');
+    if (!bigBanks) return 0;
+    return bigBanks.markers.filter((m) => state.completedVaults[m.id]).length;
+  }
+
+  if (req.syncMode === 'unique_titles') {
+    const seenTitles = new Set<string>();
+    const readingCat = data.categoriesByKey.get('native_reading_collectibles');
+    if (readingCat) {
+      for (const m of readingCat.markers) {
+        if (state.completedMarkers[m.id] && m.uniqueTitle) {
+          seenTitles.add(m.uniqueTitle);
+        }
+      }
+    }
+    let bookSwaps = 0;
+    const swapCat = data.categoriesByKey.get('native_book_swaps');
+    if (swapCat) {
+      bookSwaps = swapCat.markers.filter((m) => state.completedMarkers[m.id]).length;
+    }
+    return seenTitles.size + bookSwaps;
+  }
+
+  if (req.syncMode === 'meditations') {
+    const medCat = data.categoriesByKey.get('native_meditations');
+    if (!medCat) return 0;
+    let total = 0;
+    for (const m of medCat.markers) {
+      if (state.completedMarkers[m.id]) {
+        total += state.completedMeditationsPartner[m.id] ? 2 : 1;
+      }
+    }
+    return Math.min(18, total);
+  }
+
+  let count = 0;
+  for (const catKey of req.categoryKeys) {
+    const cat = data.categoriesByKey.get(catKey);
+    if (!cat) continue;
+    for (const m of cat.markers) {
+      if (state.completedMarkers[m.id]) count += 1;
+    }
+  }
+  return count;
+}
+
+export function computeCardSets(
+  state: AppState,
+  data: LoadedMapData | null
+): CardSetProgress[] {
+  const sets: CardSetProgress[] = [];
+  for (const catKey of CARD_SET_CATEGORIES) {
+    const cat = data?.categoriesByKey.get(catKey);
+    const total = cat ? cat.markers.length : 24;
+    const completed = cat
+      ? cat.markers.filter((m) => state.completedMarkers[m.id]).length
+      : 0;
+    const remaining = Math.max(0, total - completed);
+    sets.push({
+      categoryKey: catKey,
+      name: cat ? cat.name : catKey.replace('native_cards_', ''),
+      completed,
+      total,
+      remaining,
+      isComplete: total > 0 && completed >= total,
+      recommendedSkip: false,
+    });
+  }
+
+  // Rank sets by fewest remaining cards (so complete or smallest sets come first);
+  // the 3 sets with the largest remaining count are marked as recommendedSkip.
+  const sortedForSkip = [...sets].sort((a, b) => {
+    if (a.remaining !== b.remaining) return b.remaining - a.remaining;
+    return b.total - a.total;
+  });
+  const skipSetKeys = new Set(sortedForSkip.slice(0, 3).map((s) => s.categoryKey));
+  for (const s of sets) {
+    s.recommendedSkip = skipSetKeys.has(s.categoryKey);
+  }
+
+  return sets.sort((a, b) => {
+    if (a.isComplete !== b.isComplete) return a.isComplete ? -1 : 1;
+    if (a.remaining !== b.remaining) return a.remaining - b.remaining;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function computeProgress(
+  state: AppState,
+  data: LoadedMapData | null
+): ProgressSnapshot {
+  const storyTotalCount = STORY_MISSIONS.length;
+  const storyCompletedCount = STORY_MISSIONS.filter(
+    (m) => state.completedMissions[m.id]
+  ).length;
+  const storyPercent = (storyCompletedCount / storyTotalCount) * 50;
+
+  const cardSets = computeCardSets(state, data);
+  const completedCardSetsCount = cardSets.filter((s) => s.isComplete).length;
+
+  const requirements = new Map<string, RequirementProgress>();
+  let tasksPercent = 0;
+  let explorationPercent = 0;
+  let discoveryPercent = 0;
+
+  for (const def of CHECKLIST_REQUIREMENTS) {
+    let current = 0;
+
+    switch (def.syncMode) {
+      case 'markers': {
+        const markerCount = getRequirementLinkedMarkerCompletedCount(def, state, data);
+        const manualBonus = state.manualCounts[def.id] || 0;
+        current = markerCount + manualBonus;
+        break;
+      }
+      case 'vaults':
+      case 'unique_titles':
+      case 'meditations': {
+        current = getRequirementLinkedMarkerCompletedCount(def, state, data);
+        break;
+      }
+      case 'card_sets': {
+        current = completedCardSetsCount;
+        break;
+      }
+      case 'hybrid_optional': {
+        const markerCount = getRequirementLinkedMarkerCompletedCount(def, state, data);
+        const manual = state.manualCounts[def.id] || 0;
+        current = markerCount + manual;
+        break;
+      }
+      case 'video_games': {
+        current = VIDEO_GAME_ITEMS.filter((v) => state.completedVideoGames[v.id]).length;
+        break;
+      }
+      case 'manual_count':
+      case 'manual_currency': {
+        current = state.manualCounts[def.id] || 0;
+        break;
+      }
+    }
+
+    const clamped = Math.min(def.target, Math.max(0, current));
+    const percentOf100 = (clamped / def.target) * def.weight;
+    const isComplete = current >= def.target;
+
+    requirements.set(def.id, {
+      def,
+      current,
+      target: def.target,
+      percentOf100,
+      isComplete,
+    });
+
+    if (def.section === 'tasks') tasksPercent += percentOf100;
+    else if (def.section === 'exploration') explorationPercent += percentOf100;
+    else if (def.section === 'discovery') discoveryPercent += percentOf100;
+  }
+
+  const totalPercent = Math.min(
+    100,
+    storyPercent + tasksPercent + explorationPercent + discoveryPercent
+  );
+
+  return {
+    totalPercent,
+    storyPercent,
+    storyCompletedCount,
+    storyTotalCount,
+    tasksPercent,
+    explorationPercent,
+    discoveryPercent,
+    requirements,
+    cardSets,
+  };
+}
