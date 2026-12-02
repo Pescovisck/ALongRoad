@@ -30,6 +30,10 @@ function cleanMarkup(text: string): string {
   return text.replace(/\[\[([^\]]+)\]\]/g, '$1');
 }
 
+function stripLeadingNumber(name: string): string {
+  return name.replace(/^\d+\.\s+/, '');
+}
+
 export class StepHudUI {
   private el: HTMLElement;
   private collapsed = false;
@@ -112,10 +116,13 @@ export class StepHudUI {
         </div>
         <div class="hud-header-btns">
           <span class="hud-dist-pill">${formatDistance(remainingDist)} left</span>
-          <button type="button" id="hud-collapse-btn" class="hud-icon-btn" title="${this.collapsed ? 'Expand' : 'Minimize'}">
+          <button type="button" id="hud-center-btn" class="hud-icon-btn" title="Center on current stop" aria-label="Center on current stop">🎯</button>
+          <button type="button" id="hud-fit-btn" class="hud-icon-btn" title="Fit entire route" aria-label="Fit entire route">🗺</button>
+          <button type="button" id="hud-list-btn" class="hud-icon-btn ${this.showUpcomingList ? 'is-active' : ''}" title="Upcoming stops" aria-label="Upcoming stops" aria-pressed="${this.showUpcomingList}">☰</button>
+          <button type="button" id="hud-collapse-btn" class="hud-icon-btn" title="${this.collapsed ? 'Expand' : 'Minimize'}" aria-label="${this.collapsed ? 'Expand' : 'Minimize'}">
             ${this.collapsed ? '▲' : '▼'}
           </button>
-          <button type="button" id="hud-exit-btn" class="hud-icon-btn" title="Exit Route">✕</button>
+          <button type="button" id="hud-exit-btn" class="hud-icon-btn" title="Exit Route" aria-label="Exit Route">✕</button>
         </div>
       </div>
 
@@ -139,7 +146,7 @@ export class StepHudUI {
                 </span>
                 <span class="hud-region-badge">${escapeHtml(m.regionName)}</span>
               </div>
-              <h4 class="hud-stop-name">${route.currentIndex + 1}. ${escapeHtml(m.name)}</h4>
+              <h4 class="hud-stop-name">${route.currentIndex + 1}. ${escapeHtml(stripLeadingNumber(m.name))}</h4>
               <div class="hud-leg-info">🧭 ${escapeHtml(legInfo)}</div>
               ${cleanDesc ? `<p class="hud-desc">${escapeHtml(cleanDesc)}</p>` : ''}
               ${cleanHint && cleanHint !== cleanDesc ? `<p class="hud-hint">💡 ${escapeHtml(cleanHint)}</p>` : ''}
@@ -156,13 +163,10 @@ export class StepHudUI {
 
           <div class="hud-controls">
             <button type="button" id="hud-prev-btn" class="btn-sm btn-secondary" ${route.currentIndex === 0 ? 'disabled' : ''}>◀ Prev</button>
-            <button type="button" id="hud-complete-btn" class="btn-sm btn-primary hud-complete-btn">
-              ${done ? '✓ Next Stop (Space)' : '✓ Complete & Next (Space)'}
+            <button type="button" id="hud-complete-btn" class="btn-sm btn-primary hud-complete-btn" title="${done ? 'Next Stop (Space)' : 'Complete & Next (Space)'}">
+              ${done ? '✓ Next Stop' : '✓ Complete & Next'}
             </button>
             <button type="button" id="hud-skip-btn" class="btn-sm btn-secondary" ${route.currentIndex >= route.stops.length - 1 ? 'disabled' : ''}>Skip ▶</button>
-            <button type="button" id="hud-center-btn" class="btn-sm btn-secondary" title="Center on current stop">🎯</button>
-            <button type="button" id="hud-fit-btn" class="btn-sm btn-secondary" title="Fit entire route">🗺</button>
-            <button type="button" id="hud-list-btn" class="btn-sm btn-secondary" title="Upcoming stops">☰</button>
           </div>
 
           ${
@@ -173,7 +177,7 @@ export class StepHudUI {
                       const sDone = isMarkerCompleted(state, s.marker, data);
                       return `<li>
                         <button type="button" class="${s.index === route.currentIndex ? 'is-current' : ''} ${sDone ? 'is-done' : ''}" data-hud-stop="${s.index}">
-                          <span>${s.index + 1}. ${escapeHtml(s.marker.name)}</span>
+                          <span>${s.index + 1}. ${escapeHtml(stripLeadingNumber(s.marker.name))}</span>
                           <span class="muted-small">${escapeHtml(s.marker.regionName)}</span>
                         </button>
                       </li>`;
@@ -210,7 +214,12 @@ export class StepHudUI {
       this.callbacks.onFitAll();
     });
     this.el.querySelector('#hud-list-btn')?.addEventListener('click', () => {
-      this.showUpcomingList = !this.showUpcomingList;
+      if (this.collapsed) {
+        this.collapsed = false;
+        this.showUpcomingList = true;
+      } else {
+        this.showUpcomingList = !this.showUpcomingList;
+      }
       this.render(route, state, data);
     });
     if (m.screenshotUrl) {

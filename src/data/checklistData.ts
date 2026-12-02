@@ -443,7 +443,7 @@ export const CHECKLIST_REQUIREMENTS: ChecklistRequirementDef[] = [
     unit: 'sets',
     syncMode: 'card_sets',
     categoryKeys: CARD_SET_CATEGORIES,
-    tip: 'Skip the 3 largest 36-card sets! The 15 smallest sets save 72+ cards (Backyard Wrestling has 12, Delights 18, plus 24-card sets).',
+    tip: 'Skip the 3 largest 36–37 card sets! The 15 smallest sets save 72+ cards (Backyard Wrestling has 12, Delights 18, plus 24-card sets).',
   },
   {
     id: 'waink_locations',
