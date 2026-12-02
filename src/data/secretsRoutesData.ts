@@ -8,7 +8,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Vice City Portal — Malibu Club & Kent Paul',
     subtitle: 'Badger R&D Tower → 12 LPL Substations → Reactor 2',
-    badge: '14 Steps • Strict Order',
+    badge: '14 Steps',
     categoryKeys: ['native_vice_city_portal'],
     ordered: true,
     summary:
@@ -23,7 +23,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Ghost Ship & Cursed Knife',
     subtitle: 'St. Lucia Lighthouse → Journal House → Wreck',
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['easter_eggs_ghost_ship'],
     ordered: true,
     summary:
@@ -38,7 +38,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Presidential Bunkers',
     subtitle: 'Memorial → Sharktooth Island → Big Pine Bunker',
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['native_presidential_bunkers'],
     ordered: true,
     summary:
@@ -52,7 +52,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'UFO Abduction Mystery',
     subtitle: 'Abandoned Car → South Gellhorn → Hamlet Bunker',
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['native_ufo_abduction'],
     ordered: true,
     summary:
@@ -66,7 +66,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Grayson Mystery (Pet Sematary)',
     subtitle: "Marlin's Bait Shop → Ledford Motorcycles → Benson Rentals",
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['grayson_ghost_cat'],
     ordered: true,
     summary:
@@ -80,7 +80,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Circles of Hell',
     subtitle: 'Circles of Hell House → Bonfire Campsite',
-    badge: '2 Steps • Strict Order',
+    badge: '2 Steps',
     categoryKeys: ['easter_eggs_circles_of_hell'],
     ordered: true,
     summary:
@@ -94,7 +94,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Giant Crab Research Station',
     subtitle: 'Pelican Valley Station → Boathouse',
-    badge: '2 Steps • Strict Order',
+    badge: '2 Steps',
     categoryKeys: ['native_crab_research_station'],
     ordered: true,
     summary:
@@ -107,7 +107,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Skunk Ape Mystery',
     subtitle: "Cottonmouth Lake → Kirk's Flyer → Hunter's Camper",
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['native_skunk_ape_mystery'],
     ordered: true,
     summary:
@@ -120,7 +120,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Moreau Mysteries & Stone Hills Logbook',
     subtitle: 'Moreau Watchtower → Abandoned Mine → Stone Hills Shed',
-    badge: '3 Steps • Strict Order',
+    badge: '3 Steps',
     categoryKeys: ['native_moreau_mysteries'],
     ordered: true,
     summary:
@@ -134,7 +134,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Dexter Locations',
     subtitle: "Trinity Apartments Rooftop → Dexter's Garage",
-    badge: '2 Steps • Strict Order',
+    badge: '2 Steps',
     categoryKeys: ['easter_eggs_dexter'],
     ordered: true,
     summary:
@@ -149,7 +149,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'easter_egg_tour',
     title: 'All 25 Standalone Easter Eggs Tour',
     subtitle: 'Shortest-path sightseeing loop across Leonida',
-    badge: '25 Stops • TSP Route',
+    badge: '25 Stops',
     categoryKeys: ['easter_eggs_misc'],
     ordered: false,
     summary:
@@ -164,7 +164,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'All 35 Standout Vehicles',
     subtitle: 'Unique fixed-location vehicles across Leonida',
-    badge: '35 Stops • TSP Route',
+    badge: '35 Stops',
     categoryKeys: ['standout_vehicles'],
     ordered: false,
     summary:
@@ -177,7 +177,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: '1010 Murals & Geographies of Trash',
     subtitle: '5 1010 Murals + 112 Street Art collectibles',
-    badge: '117 Stops • TSP Route',
+    badge: '117 Stops',
     categoryKeys: ['native_1010_murals', 'native_ahol_street_art'],
     ordered: false,
     summary:
@@ -190,7 +190,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'All 99 Doubloons',
     subtitle: 'Hidden pirate coins around Leonida',
-    badge: '99 Stops • TSP Route',
+    badge: '99 Stops',
     categoryKeys: ['native_doubloons'],
     ordered: false,
     summary:
@@ -203,7 +203,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'All 305 Meteorites',
     subtitle: 'Full meteorite field sweep',
-    badge: '305 Stops • TSP Route',
+    badge: '305 Stops',
     categoryKeys: ['native_meteorites'],
     ordered: false,
     summary:
@@ -216,7 +216,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'All 309 Scoop Containers',
     subtitle: 'Full Scoop Container sweep',
-    badge: '309 Stops • TSP Route',
+    badge: '309 Stops',
     categoryKeys: ['native_scoop_containers'],
     ordered: false,
     summary:
@@ -229,7 +229,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'True 100%: All 18 Collectible Card Sets',
     subtitle: 'Finish the 3 skipped sets (18/18 sets total)',
-    badge: 'Remaining Cards • TSP',
+    badge: 'All 18 Sets',
     categoryKeys: CARD_SET_CATEGORIES,
     ordered: false,
     summary:
@@ -242,7 +242,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'bonus_collectibles',
     title: 'True 100%: Remaining Stunts, Flamingos & Hoops',
     subtitle: 'Clear the 97 skipped stunts, 25 flamingos & 10 hoops',
-    badge: 'All Remaining • TSP',
+    badge: 'All Remaining',
     categoryKeys: [
       ...STUNT_CATEGORIES,
       'native_cocaine_flamingos',

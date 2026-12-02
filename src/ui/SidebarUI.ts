@@ -46,9 +46,7 @@ export interface SidebarCallbacks {
   onClearCustomStart: () => void;
   onDeletePin: (pinId: string) => void;
   onFlyToPin: (pinId: string) => void;
-  onExportBackup: () => void;
-  onImportBackup: (file: File) => void;
-  onResetProgress: () => void;
+  onOpenBackupModal: () => void;
   onStartRegionalSweep: (zoneId: ZoneId) => void;
   onStartSecretRoute: (def: SecretRouteDef) => void;
   onFilterSecretRoute: (def: SecretRouteDef) => void;
@@ -89,6 +87,12 @@ export class SidebarUI {
   private segDiscovery: HTMLElement;
   private breakdownEl: HTMLElement;
   private currentTab: SidebarTab = 'route';
+  private tabScrollTop: Record<SidebarTab, number> = {
+    route: 0,
+    checklist: 0,
+    secrets: 0,
+    explore: 0,
+  };
   private expandedPhases = new Set<string>(['phase_1', 'phase_2', 'phase_5']);
   private expandedChapters = new Set<number>();
   private expandedGroups = new Set<string>([
@@ -121,6 +125,7 @@ export class SidebarUI {
   }
 
   public setTab(tab: SidebarTab): void {
+    this.tabScrollTop[this.currentTab] = this.container.scrollTop;
     this.currentTab = tab;
     document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
       const active = btn.dataset.tab === tab;
@@ -130,6 +135,7 @@ export class SidebarUI {
     if (this.lastState) {
       this.render(this.lastState, this.lastData, this.lastRoute);
     }
+    this.container.scrollTop = this.tabScrollTop[tab];
   }
 
   private lastState: AppState | null = null;
@@ -428,7 +434,7 @@ export class SidebarUI {
                       <span class="mission-num">${m.number}.</span>
                       <span class="mission-name">${escapeHtml(m.name)}</span>
                     </label>
-                    ${m.unlockNote ? `<div class="mission-unlock">🔓 ${escapeHtml(m.unlockNote)}</div>` : ''}
+                    ${m.unlockNote ? `<div class="mission-unlock"><span aria-hidden="true">🔓</span><span>${escapeHtml(m.unlockNote)}</span></div>` : ''}
                   </li>`;
                 })
                 .join('')}
@@ -466,7 +472,7 @@ export class SidebarUI {
         extraHtml = `
           <div class="card-sets-summary">
             <span class="muted-small">Recommended to skip (largest 3): ${escapeHtml(skipNames.join(', '))}</span>
-            <button type="button" class="link-btn" id="toggle-card-sets-btn">
+            <button type="button" class="btn-xs btn-secondary" id="toggle-card-sets-btn">
               ${this.showCardSetBreakdown ? 'Hide 18 Sets ▲' : 'Show 18 Sets ▼'}
             </button>
           </div>
@@ -500,11 +506,11 @@ export class SidebarUI {
         extraHtml += `
           <div class="manual-control">
             <label class="manual-label">${escapeHtml(def.manualLabel)}:</label>
-            <div class="manual-row">
+            <div class="manual-input-row">
               <input type="number" class="manual-input" min="0" max="${maxVal}" step="${step}" value="${manualVal}" data-manual-req="${def.id}" />
-              ${quickBtns}
               <button type="button" class="btn-xs btn-secondary" data-set-max-req="${def.id}" data-max-val="${maxVal}">Max</button>
             </div>
+            ${quickBtns ? `<div class="manual-quick-row">${quickBtns}</div>` : ''}
           </div>
         `;
       }
@@ -911,10 +917,10 @@ export class SidebarUI {
 
     const metaBarHtml = data
       ? `<div class="explore-meta-bar">
-           <span>${data.markers.length.toLocaleString()} markers • ${data.categories.length} categories</span>
+           <span>${data.markers.length.toLocaleString()} markers • ${data.categories.length} cats</span>
            ${
              !data.vehicleSpawnsLoaded
-               ? `<button type="button" id="load-vehicles-btn" class="btn-xs btn-secondary">🚗 +11k Vehicle Spawns</button>`
+               ? `<button type="button" id="load-vehicles-btn" class="btn-xs btn-secondary">🚗 +11k Vehicles</button>`
                : '<span class="muted-small">✓ All vehicles loaded</span>'
            }
          </div>`
@@ -945,24 +951,19 @@ export class SidebarUI {
       <section class="explore-subpanel">
         <h4>Map Settings &amp; Backup</h4>
         <label class="setting-toggle">
-          <span>Hide completed markers</span>
           <input type="checkbox" id="opt-hide-completed" ${state.settings.hideCompleted ? 'checked' : ''} />
+          <span>Hide completed markers</span>
         </label>
         <label class="setting-toggle">
-          <span>Show Leonida region labels</span>
           <input type="checkbox" id="opt-show-districts" ${state.settings.showDistricts ? 'checked' : ''} />
+          <span>Show Leonida region labels</span>
         </label>
         <label class="setting-toggle">
-          <span>Auto-pan camera on next route step</span>
           <input type="checkbox" id="opt-auto-camera" ${state.settings.autoAdvanceCamera ? 'checked' : ''} />
+          <span>Auto-pan camera on next route step</span>
         </label>
         <div class="backup-actions">
-          <button type="button" id="export-backup-btn" class="btn-xs btn-secondary">⬇ Export JSON</button>
-          <label class="btn-xs btn-secondary file-btn">
-            ⬆ Import JSON
-            <input type="file" id="import-backup-input" accept=".json,application/json" hidden />
-          </label>
-          <button type="button" id="reset-progress-btn" class="btn-xs btn-danger">Reset All</button>
+          <button type="button" id="explore-open-backup-btn" class="btn-sm btn-secondary">💾 Open Backup &amp; Storage Manager</button>
         </div>
       </section>
     `;
@@ -1030,15 +1031,8 @@ export class SidebarUI {
       this.callbacks.onToggleSetting('autoAdvanceCamera');
     });
 
-    this.container.querySelector('#export-backup-btn')?.addEventListener('click', () => {
-      this.callbacks.onExportBackup();
-    });
-    this.container.querySelector<HTMLInputElement>('#import-backup-input')?.addEventListener('change', (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) this.callbacks.onImportBackup(file);
-    });
-    this.container.querySelector('#reset-progress-btn')?.addEventListener('click', () => {
-      this.callbacks.onResetProgress();
+    this.container.querySelector('#explore-open-backup-btn')?.addEventListener('click', () => {
+      this.callbacks.onOpenBackupModal();
     });
   }
 }

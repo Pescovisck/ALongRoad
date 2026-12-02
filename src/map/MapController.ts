@@ -836,9 +836,14 @@ export class MapController {
     this.map.resize();
   }
 
+  public closePopup(): void {
+    this.activePopup?.remove();
+    this.activePopup = null;
+  }
+
   public openMarkerPopup(marker: GameMarker): void {
     if (!this.lastData || !this.lastState) return;
-    this.activePopup?.remove();
+    this.closePopup();
 
     const cat = this.lastData.categoriesByKey.get(marker.categoryKey);
     const done = isMarkerCompleted(this.lastState, marker, this.lastData);
@@ -953,6 +958,7 @@ export class MapController {
 
     this.activePopup = new maplibregl.Popup({
       maxWidth: '300px',
+      offset: 14,
       closeOnClick: true,
     })
       .setLngLat([marker.lng, marker.lat])
@@ -961,7 +967,7 @@ export class MapController {
   }
 
   private openCustomPinPopup(pin: CustomPin): void {
-    this.activePopup?.remove();
+    this.closePopup();
     const container = document.createElement('div');
     container.className = 'marker-popup';
     container.innerHTML = `
@@ -978,11 +984,11 @@ export class MapController {
     container
       .querySelector('.popup-btn-delete')
       ?.addEventListener('click', () => {
-        this.activePopup?.remove();
+        this.closePopup();
         this.callbacks.onDeleteCustomPin(pin.id);
       });
 
-    this.activePopup = new maplibregl.Popup({ maxWidth: '260px' })
+    this.activePopup = new maplibregl.Popup({ maxWidth: '260px', offset: 14 })
       .setLngLat([pin.lng, pin.lat])
       .setDOMContent(container)
       .addTo(this.map);

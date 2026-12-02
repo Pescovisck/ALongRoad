@@ -55,6 +55,7 @@ const lightboxCaption = document.getElementById('lightbox-caption')!;
 const aboutDialog = document.getElementById('about-dialog') as HTMLDialogElement;
 const storageDialog = document.getElementById('storage-dialog') as HTMLDialogElement;
 const storageStatsEl = document.getElementById('storage-stats')!;
+const storageSizePillEl = document.getElementById('storage-size-pill');
 const storageFeedbackEl = document.getElementById('storage-feedback')!;
 const storagePasteInput = document.getElementById('storage-paste-input') as HTMLTextAreaElement;
 const storageFileInput = document.getElementById('storage-file-input') as HTMLInputElement;
@@ -66,6 +67,9 @@ function renderStorageStats(): void {
   const stats = summarizeStateStorage(state);
   const snap = computeProgress(state, mapData);
   const kb = (stats.bytes / 1024).toFixed(1);
+  if (storageSizePillEl) {
+    storageSizePillEl.textContent = `Storage: ${kb} KB`;
+  }
   storageStatsEl.innerHTML = `
     <div class="storage-stat-box">
       <span class="storage-stat-val">${snap.totalPercent.toFixed(1)}%</span>
@@ -80,10 +84,16 @@ function renderStorageStats(): void {
       <span class="storage-stat-lbl">Markers</span>
     </div>
     <div class="storage-stat-box">
-      <span class="storage-stat-val">${kb} KB</span>
-      <span class="storage-stat-lbl">${stats.pinsCount} Pin(s)</span>
+      <span class="storage-stat-val">${stats.pinsCount}</span>
+      <span class="storage-stat-lbl">Pins</span>
     </div>
   `;
+}
+
+function openStorageModal(): void {
+  setStorageFeedback(null);
+  renderStorageStats();
+  storageDialog.showModal();
 }
 
 function setStorageFeedback(kind: 'success' | 'error' | null, msg = ''): void {
@@ -172,6 +182,7 @@ function getStartPoint(override?: { x: number; y: number; label?: string } | nul
 }
 
 function activateRoute(route: ActiveRoute | null, emptyMsg?: string): void {
+  mapCtrl.closePopup();
   if (!route || route.stops.length === 0) {
     activeRoute = null;
     if (emptyMsg) {
@@ -184,6 +195,13 @@ function activateRoute(route: ActiveRoute | null, emptyMsg?: string): void {
   // Ensure categories in route are visible on map
   for (const s of route.stops) {
     state.visibleCategories[s.marker.categoryKey] = true;
+  }
+  if (window.innerWidth <= 760 && !appEl.classList.contains('sidebar-collapsed')) {
+    appEl.classList.add('sidebar-collapsed');
+    document
+      .getElementById('toggle-sidebar')
+      ?.setAttribute('aria-expanded', 'false');
+    window.setTimeout(() => mapCtrl.resize(), 240);
   }
   syncAll();
   mapCtrl.fitRouteBounds(route);
@@ -528,21 +546,8 @@ const sidebarUI = new SidebarUI('sidebar-content', {
       14
     );
   },
-  onExportBackup: () => {
-    downloadBackupFile();
-    showTransientNotice('Backup JSON downloaded!');
-  },
-  onImportBackup: async (file) => {
-    try {
-      const txt = await file.text();
-      const summary = applyImportedJson(txt, 'replace');
-      showTransientNotice(summary);
-    } catch (err) {
-      showTransientNotice(err instanceof Error ? err.message : 'Invalid backup JSON file.');
-    }
-  },
-  onResetProgress: () => {
-    resetAllProgress();
+  onOpenBackupModal: () => {
+    openStorageModal();
   },
   onStartRegionalSweep: (zoneId: ZoneId) => {
     if (!mapData) return;
@@ -576,6 +581,7 @@ const sidebarUI = new SidebarUI('sidebar-content', {
 const stepHudUI = new StepHudUI('step-hud', {
   onPrev: () => {
     if (!activeRoute || activeRoute.currentIndex <= 0) return;
+    mapCtrl.closePopup();
     activeRoute.currentIndex -= 1;
     syncAll();
     if (state.settings.autoAdvanceCamera) {
@@ -584,6 +590,7 @@ const stepHudUI = new StepHudUI('step-hud', {
   },
   onCompleteAndNext: () => {
     if (!activeRoute) return;
+    mapCtrl.closePopup();
     const currStop = activeRoute.stops[activeRoute.currentIndex];
     if (currStop) {
       if (currStop.linkedReqId === 'vaults_hit') {
@@ -608,6 +615,7 @@ const stepHudUI = new StepHudUI('step-hud', {
   },
   onSkipNext: () => {
     if (!activeRoute) return;
+    mapCtrl.closePopup();
     if (activeRoute.currentIndex < activeRoute.stops.length - 1) {
       activeRoute.currentIndex += 1;
       syncAll();
@@ -631,6 +639,7 @@ const stepHudUI = new StepHudUI('step-hud', {
   onJumpToStop: (index) => {
     if (!activeRoute) return;
     if (index >= 0 && index < activeRoute.stops.length) {
+      mapCtrl.closePopup();
       activeRoute.currentIndex = index;
       syncAll();
       mapCtrl.flyToMarker(activeRoute.stops[index].marker, 13.5);
@@ -675,15 +684,16 @@ updateTilesetButtons(state.settings.mapStyle);
 document.getElementById('open-about-btn')?.addEventListener('click', () => {
   aboutDialog.showModal();
 });
+document.getElementById('about-close-btn')?.addEventListener('click', () => {
+  aboutDialog.close();
+});
+aboutDialog.addEventListener('click', (e) => {
+  if (e.target === aboutDialog) aboutDialog.close();
+});
 document.getElementById('open-storage-btn')?.addEventListener('click', () => {
-  setStorageFeedback(null);
-  renderStorageStats();
-  storageDialog.showModal();
+  openStorageModal();
 });
 document.getElementById('storage-close-btn')?.addEventListener('click', () => {
-  storageDialog.close();
-});
-document.getElementById('storage-done-btn')?.addEventListener('click', () => {
   storageDialog.close();
 });
 storageDialog.addEventListener('click', (e) => {

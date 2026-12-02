@@ -117,7 +117,10 @@
   </dialog>
 
   <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
-    <h2 id="about-title">About Leonida 100% Route &amp; Map</h2>
+    <div class="dialog-head">
+      <h2 id="about-title">About Leonida 100% Route &amp; Map</h2>
+      <button id="about-close-btn" class="icon-btn" type="button" aria-label="Close about dialog">✕</button>
+    </div>
     <p>A step-by-step <strong>Fastest Route to 100%</strong> planner built on top of a full interactive map of Leonida for <em>Grand Theft Auto VI</em>.</p>
     <h3>Data &amp; Credits</h3>
     <ul>
@@ -131,16 +134,16 @@
       <li>Use <strong>Space</strong> to mark the active route stop complete &amp; advance, and <strong>Left / Right</strong> arrows to step through stops.</li>
       <li>Right-click anywhere on the map to add personal notes or set a custom route starting point.</li>
     </ul>
-    <form method="dialog">
-      <button type="submit" class="btn-primary">Close</button>
-    </form>
   </dialog>
 
   <dialog id="storage-dialog" class="storage-dialog" aria-labelledby="storage-title">
     <div class="storage-head">
       <div>
         <h2 id="storage-title">Save &amp; Restore Progress</h2>
-        <p class="muted-small">Export your progress to back it up or move between browsers &amp; devices.</p>
+        <div class="storage-sub-row">
+          <p class="muted-small">Export your progress to back it up or move between browsers &amp; devices.</p>
+          <span id="storage-size-pill" class="storage-size-pill"></span>
+        </div>
       </div>
       <button id="storage-close-btn" class="icon-btn" type="button" aria-label="Close backup dialog">✕</button>
     </div>
@@ -178,13 +181,12 @@
       <label class="storage-paste-label" for="storage-paste-input">Or paste backup JSON:</label>
       <textarea id="storage-paste-input" class="storage-textarea" rows="4" placeholder='{"format":"gtavi-100-backup","version":1,...}'></textarea>
       <div class="storage-btn-row">
-        <button id="storage-paste-import-btn" type="button" class="btn-primary">⬆ Import Pasted JSON</button>
+        <button id="storage-paste-import-btn" type="button" class="btn-secondary">⬆ Import Pasted JSON</button>
       </div>
     </section>
 
     <div class="storage-footer">
       <button id="storage-reset-btn" type="button" class="btn-danger btn-sm">🗑 Reset All Progress</button>
-      <button id="storage-done-btn" type="button" class="btn-secondary btn-sm">Close</button>
     </div>
   </dialog>
 
