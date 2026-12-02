@@ -1,6 +1,7 @@
 import {
   CARD_SET_CATEGORIES,
   CHECKLIST_REQUIREMENTS,
+  GANG_OP_CATEGORIES,
   STORY_MISSIONS,
   VIDEO_GAME_ITEMS,
 } from '../data/checklistData';
@@ -17,6 +18,22 @@ import type {
 const STORAGE_KEY = 'gtavi_100_guide_v1';
 
 export function createDefaultState(): AppState {
+  const defaultVisible: Record<string, true> = {
+    // Show high-interest 100% categories by default so the map immediately looks rich
+    big_banks: true,
+    native_region_banks: true,
+    native_region_payday_loans: true,
+    native_cocaine_flamingos: true,
+    native_underwater_discoveries: true,
+    native_kentons_treasures: true,
+    native_meditations: true,
+    native_unique_playlists: true,
+    top_fun_drones: true,
+  };
+  for (const gangCat of GANG_OP_CATEGORIES) {
+    defaultVisible[gangCat] = true;
+  }
+
   return {
     completedMarkers: {},
     completedVaults: {},
@@ -24,19 +41,7 @@ export function createDefaultState(): AppState {
     completedMissions: {},
     completedVideoGames: {},
     manualCounts: {},
-    visibleCategories: {
-      // Show high-interest 100% categories by default so the map immediately looks rich
-      criminals: true,
-      big_banks: true,
-      native_region_banks: true,
-      native_region_payday_loans: true,
-      native_cocaine_flamingos: true,
-      native_underwater_discoveries: true,
-      native_kentons_treasures: true,
-      native_meditations: true,
-      native_unique_playlists: true,
-      top_fun_drones: true,
-    },
+    visibleCategories: defaultVisible,
     customPins: [],
     settings: {
       mapStyle: 'day',
