@@ -13,6 +13,11 @@ import {
   getMarkerIconUrl,
   resolveCategoryColor,
 } from '../config/markerColors';
+import {
+  getCachedTintedIconUrl,
+  getTintedIconDataUrl,
+  renderTintedIconCanvas,
+} from '../lib/iconTint';
 import { CHECKLIST_REQUIREMENTS } from '../data/checklistData';
 import { computeProgress, isMarkerCompleted } from '../state/store';
 import type {
@@ -57,6 +62,7 @@ function escapeHtml(text: string): string {
 export class MapController {
   private map: maplibregl.Map;
   private isLoaded = false;
+  private leftPadding = 0;
   private rawIcons = new Map<string, HTMLImageElement | 'error'>();
   private pendingRawIcons = new Set<string>();
   private generatedStopImages = new Set<string>();
@@ -69,7 +75,7 @@ export class MapController {
   private callbacks: MapCallbacks;
 
   constructor(
-    containerId: string,
+    containerId: string | HTMLElement,
     initialStyle: MapStyleId,
     callbacks: MapCallbacks
   ) {
@@ -213,18 +219,6 @@ export class MapController {
     return id;
   }
 
-  private parseHexRgb(hex: string): [number, number, number] {
-    const clean = hex.replace('#', '');
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return [
-      Number.isFinite(r) ? r : 232,
-      Number.isFinite(g) ? g : 67,
-      Number.isFinite(b) ? b : 147,
-    ];
-  }
-
   private scheduleMarkerResync(): void {
     if (this.pendingResyncRaf !== null) return;
     this.pendingResyncRaf = window.requestAnimationFrame(() => {
@@ -269,56 +263,9 @@ export class MapController {
       return this.ensureFallbackIcon(safeColor);
     }
 
-    const w = raw.naturalWidth || raw.width || 64;
-    const h = raw.naturalHeight || raw.height || 64;
-
-    const tmpCanvas = document.createElement('canvas');
-    tmpCanvas.width = w;
-    tmpCanvas.height = h;
-    const tmpCtx = tmpCanvas.getContext('2d', { willReadFrequently: true });
-    if (!tmpCtx) return this.ensureFallbackIcon(safeColor);
-
-    tmpCtx.drawImage(raw, 0, 0, w, h);
-    const imgData = tmpCtx.getImageData(0, 0, w, h);
-    const px = imgData.data;
-
-    // Detect if sprite is monochrome (neutral grayscale + black outline) vs pre-colored
-    let maxSpread = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i + 3] > 64) {
-        const spread =
-          Math.max(px[i], px[i + 1], px[i + 2]) -
-          Math.min(px[i], px[i + 1], px[i + 2]);
-        if (spread > maxSpread) {
-          maxSpread = spread;
-          if (maxSpread >= 28) break;
-        }
-      }
-    }
-
-    if (maxSpread < 28) {
-      const [tr, tg, tb] = this.parseHexRgb(safeColor);
-      for (let i = 0; i < px.length; i += 4) {
-        if (px[i + 3] === 0) continue;
-        px[i] = Math.round((px[i] * tr) / 255);
-        px[i + 1] = Math.round((px[i + 1] * tg) / 255);
-        px[i + 2] = Math.round((px[i + 2] * tb) / 255);
-      }
-      tmpCtx.putImageData(imgData, 0, 0);
-    }
-
-    const pad = 6;
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = w + pad * 2;
-    outCanvas.height = h + pad * 2;
-    const outCtx = outCanvas.getContext('2d');
-    if (!outCtx) return this.ensureFallbackIcon(safeColor);
-
-    outCtx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-    outCtx.shadowBlur = 5;
-    outCtx.shadowOffsetX = 0;
-    outCtx.shadowOffsetY = 1;
-    outCtx.drawImage(tmpCanvas, pad, pad);
+    const outCanvas = renderTintedIconCanvas(raw, safeColor, { addShadow: true });
+    const outCtx = outCanvas?.getContext('2d');
+    if (!outCanvas || !outCtx) return this.ensureFallbackIcon(safeColor);
 
     try {
       this.map.addImage(
@@ -807,10 +754,15 @@ export class MapController {
     )?.setData({ type: 'FeatureCollection', features });
   }
 
+  public setLeftPadding(px: number): void {
+    this.leftPadding = Math.max(0, px);
+  }
+
   public flyToMarker(marker: GameMarker, minZoom = 13.5): void {
     this.map.easeTo({
       center: [marker.lng, marker.lat],
       zoom: Math.max(this.map.getZoom(), minZoom),
+      offset: [this.leftPadding / 2, 0],
       duration: 450,
     });
   }
@@ -826,7 +778,7 @@ export class MapController {
       bounds.extend([s.marker.lng, s.marker.lat]);
     }
     this.map.fitBounds(bounds, {
-      padding: { top: 80, bottom: 180, left: 60, right: 60 },
+      padding: { top: 80, bottom: 180, left: 60 + this.leftPadding, right: 60 },
       maxZoom: 14,
       duration: 600,
     });
@@ -839,6 +791,19 @@ export class MapController {
   public closePopup(): void {
     this.activePopup?.remove();
     this.activePopup = null;
+  }
+
+  public destroy(): void {
+    if (this.pendingResyncRaf !== null) {
+      window.cancelAnimationFrame(this.pendingResyncRaf);
+      this.pendingResyncRaf = null;
+    }
+    this.closePopup();
+    for (const m of this.districtMarkers) {
+      m.remove();
+    }
+    this.districtMarkers = [];
+    this.map.remove();
   }
 
   public openMarkerPopup(marker: GameMarker): void {
@@ -875,12 +840,15 @@ export class MapController {
       cat?.color ||
       marker.color ||
       resolveCategoryColor(marker.categoryKey, marker.groupKey);
+    const initialIconUrl =
+      getCachedTintedIconUrl(marker.icon, catColor) ??
+      getMarkerIconUrl(marker.icon);
 
     container.innerHTML = `
       <div class="popup-head">
         <span class="popup-cat">
-          <span class="cat-icon-badge cat-icon-badge--sm" style="--cat-color:${escapeHtml(catColor)}">
-            <img src="${escapeHtml(getMarkerIconUrl(marker.icon))}" alt="" />
+          <span class="cat-icon-badge cat-icon-badge--sm">
+            <img class="popup-cat-img" src="${escapeHtml(initialIconUrl)}" alt="" />
           </span>
           <span>${escapeHtml(cat?.name || marker.categoryKey)}</span>
         </span>
@@ -920,6 +888,13 @@ export class MapController {
         <button type="button" class="popup-btn-start-here">🧭 Start Route From Here</button>
       </div>
     `;
+
+    if (!getCachedTintedIconUrl(marker.icon, catColor)) {
+      void getTintedIconDataUrl(marker.icon, catColor).then((tintedUrl) => {
+        const img = container.querySelector<HTMLImageElement>('.popup-cat-img');
+        if (img && img.isConnected) img.src = tintedUrl;
+      });
+    }
 
     container
       .querySelector('.popup-btn-complete')

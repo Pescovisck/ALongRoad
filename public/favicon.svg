@@ -1,10 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff3b9a" />
-      <stop offset="100%" stop-color="#7b2cbf" />
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b1033" />
+      <stop offset="100%" stop-color="#0c0718" />
     </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff3b9a" />
+      <stop offset="52%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#00d4ff" />
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe169" />
+      <stop offset="52%" stop-color="#ff6b8b" />
+      <stop offset="100%" stop-color="#ff2e93" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00d4ff" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#00d4ff" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="sunClip">
+      <rect x="10" y="9" width="44" height="29" />
+      <rect x="10" y="40" width="44" height="2.5" />
+      <rect x="10" y="44.3" width="44" height="2.3" />
+      <rect x="10" y="48.2" width="44" height="4" />
+    </clipPath>
   </defs>
-  <rect width="64" height="64" rx="14" fill="url(#g)" />
-  <text x="32" y="42" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="30" fill="#ffffff">VI</text>
+
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="url(#rim)" stroke-width="1.75" />
+
+  <circle cx="32" cy="31" r="20" fill="url(#sun)" clip-path="url(#sunClip)" />
+
+  <g fill="#130922">
+    <path d="M14.5 52.5 Q18.5 41.5 16 33" stroke="#130922" stroke-width="2.5" stroke-linecap="round" fill="none" />
+    <path d="M16 33 Q9.5 30.2 6.8 34.4 Q11.5 33.8 16 33 Z" />
+    <path d="M16 33 Q11.6 25.8 7.5 27.6 Q12.4 29.8 16 33 Z" />
+    <path d="M16 33 Q18.2 24.8 24.2 26.8 Q19.6 29.6 16 33 Z" />
+    <path d="M16 33 Q22.2 29.8 25.2 35 Q20.1 33.1 16 33 Z" />
+  </g>
+
+  <g transform="translate(1.8 2.2)" fill="#120822" opacity="0.92">
+    <path d="M18.5 20.5 H23.9 L28.2 34.6 L32.5 20.5 H37.9 L31 42 H25.4 Z" />
+    <path d="M40.5 20.5 H46.1 V42 H40.5 Z" />
+  </g>
+  <g fill="#ffffff">
+    <path d="M18.5 20.5 H23.9 L28.2 34.6 L32.5 20.5 H37.9 L31 42 H25.4 Z" />
+    <path d="M40.5 20.5 H46.1 V42 H40.5 Z" />
+  </g>
+
+  <circle cx="50.5" cy="13.5" r="5.2" fill="url(#glow)" />
+  <circle cx="50.5" cy="13.5" r="2.6" fill="#00d4ff" stroke="#ffffff" stroke-width="1.1" />
 </svg>
