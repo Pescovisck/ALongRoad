@@ -245,9 +245,14 @@ export function computeProgress(
         break;
       }
       case 'vaults':
-      case 'unique_titles':
-      case 'meditations': {
+      case 'unique_titles': {
         current = getRequirementLinkedMarkerCompletedCount(def, state, data);
+        break;
+      }
+      case 'meditations': {
+        const markerCount = getRequirementLinkedMarkerCompletedCount(def, state, data);
+        const manualBonus = state.manualCounts[def.id] || 0;
+        current = markerCount + manualBonus;
         break;
       }
       case 'card_sets': {
