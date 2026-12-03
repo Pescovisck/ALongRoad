@@ -299,7 +299,7 @@ export function Sidebar({
 
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto px-3.5 pb-7 pt-3 vice-scroll"
+          className="flex-1 overflow-y-auto px-3.5 pt-3 vice-scroll"
         >
           {currentTab === 'route' && (
             <RouteTab

@@ -379,7 +379,7 @@ export function ExploreTab({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 pb-7">
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#a89bc0]" />

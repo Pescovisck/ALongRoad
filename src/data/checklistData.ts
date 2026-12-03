@@ -491,6 +491,9 @@ export const CHECKLIST_REQUIREMENTS: ChecklistRequirementDef[] = [
     unit: 'count',
     syncMode: 'meditations',
     categoryKeys: ['native_meditations'],
+    manualLabel: 'Partner / extra meditations completed',
+    manualMax: 18,
+    quickIncrements: [1, 2],
     tip: 'Call your partner before meditating! Doing a spot with both Jason & Lucia counts as 2, so 8 spots = 16/18.',
   },
   {
