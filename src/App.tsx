@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Moon, Sun } from 'lucide-react';
+import { MapPin, Moon, Sun, X } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { AboutDialog } from './components/AboutDialog';
 import { AddPinDialog } from './components/AddPinDialog';
@@ -10,10 +10,12 @@ import { MapContextMenu } from './components/MapContextMenu';
 import { Sidebar } from './components/Sidebar';
 import { StepHud } from './components/StepHud';
 import { StorageDialog } from './components/StorageDialog';
+import { WelcomeDialog } from './components/WelcomeDialog';
 import {
   CHECKLIST_REQUIREMENTS_MAP,
   STORY_MISSIONS,
 } from './data/checklistData';
+import { SECRET_ROUTES } from './data/secretsRoutesData';
 import {
   loadCoreMapData,
   loadDeferredVehicleSpawns,
@@ -76,6 +78,21 @@ export function App() {
   const [storageOpen, setStorageOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [pickingStart, setPickingStart] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => {
+    try {
+      return !window.localStorage.getItem('a_long_road_onboarded_v1');
+    } catch {
+      return false;
+    }
+  });
+  const [mapHintDismissed, setMapHintDismissed] = useState<boolean>(() => {
+    try {
+      return Boolean(window.localStorage.getItem('a_long_road_hint_dismissed_v1'));
+    } catch {
+      return false;
+    }
+  });
   const [lightbox, setLightbox] = useState<{
     open: boolean;
     url: string;
@@ -178,6 +195,125 @@ export function App() {
       }
     },
     []
+  );
+
+  const handleWelcomeOpenChange = useCallback((open: boolean) => {
+    setWelcomeOpen(open);
+    if (!open) {
+      try {
+        window.localStorage.setItem('a_long_road_onboarded_v1', '1');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
+
+  const dismissMapHint = useCallback(() => {
+    setMapHintDismissed(true);
+    try {
+      window.localStorage.setItem('a_long_road_hint_dismissed_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const beginPickStart = useCallback(() => {
+    mapCtrlRef.current?.closePopup();
+    setContextPoint(null);
+    setPickingStart(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarCollapsed(true);
+    }
+  }, []);
+
+  const applyCustomStartAndRecalculate = useCallback(
+    (nextCustomStart: AppState['settings']['customStart']) => {
+      setPickingStart(false);
+      const nextState: AppState = {
+        ...stateRef.current,
+        settings: { ...stateRef.current.settings, customStart: nextCustomStart },
+      };
+      setState(nextState);
+
+      const curRoute = activeRouteRef.current;
+      const data = mapDataRef.current;
+      if (curRoute && data) {
+        if (curRoute.ordered) {
+          toast.info(
+            'Start point saved! (Strict-order Easter egg guides keep their puzzle sequence.)'
+          );
+          return;
+        }
+
+        const startPt = nextCustomStart
+          ? { x: nextCustomStart.x, y: nextCustomStart.y, label: 'Custom Start' }
+          : null;
+
+        let rebuilt: ActiveRoute | null = null;
+        if (curRoute.sourceMeta?.kind === 'regional_sweep') {
+          rebuilt = buildRegionalCombinedRoute(
+            curRoute.sourceMeta.zoneId,
+            data,
+            nextState,
+            startPt
+          );
+        } else if (curRoute.sourceMeta?.kind === 'categories') {
+          rebuilt = buildCategoryRoute(
+            curRoute.sourceMeta.categoryKeys,
+            curRoute.title,
+            curRoute.subtitle,
+            data,
+            nextState,
+            startPt,
+            curRoute.sourceMeta.requirementIds ?? curRoute.requirementIds
+          );
+        } else if (
+          curRoute.sourceMeta?.kind === 'requirement' ||
+          curRoute.requirementIds.length > 0
+        ) {
+          const reqIds =
+            curRoute.sourceMeta?.kind === 'requirement'
+              ? curRoute.sourceMeta.requirementIds
+              : curRoute.requirementIds;
+          rebuilt = buildRequirementRoute(
+            reqIds,
+            curRoute.title,
+            curRoute.subtitle,
+            data,
+            nextState,
+            startPt
+          );
+        } else {
+          const cats = Array.from(
+            new Set(curRoute.stops.map((s) => s.marker.categoryKey))
+          );
+          rebuilt = buildCategoryRoute(
+            cats,
+            curRoute.title,
+            curRoute.subtitle,
+            data,
+            nextState,
+            startPt,
+            curRoute.requirementIds
+          );
+        }
+
+        activateRoute(rebuilt);
+        toast.success(
+          nextCustomStart
+            ? 'Route updated from your new start point!'
+            : 'Route reset to automatic start!'
+        );
+        return;
+      }
+
+      toast.success(
+        nextCustomStart
+          ? 'Start point set — routes you start will begin here.'
+          : 'Custom start point cleared.'
+      );
+    },
+    [activateRoute]
   );
 
   const mapCallbacksRef = useRef<MapCallbacks>(null!);
@@ -297,6 +433,9 @@ export function App() {
     onMapContextMenu: (info) => {
       setContextPoint(info);
     },
+    onMapPickStart: (info) => {
+      applyCustomStartAndRecalculate(info);
+    },
     onMapClickBlank: () => {
       setContextPoint(null);
     },
@@ -324,6 +463,8 @@ export function App() {
           mapCallbacksRef.current.onOpenScreenshot(u, c),
         onMapContextMenu: (info) =>
           mapCallbacksRef.current.onMapContextMenu(info),
+        onMapPickStart: (info) =>
+          mapCallbacksRef.current.onMapPickStart(info),
         onMapClickBlank: () => mapCallbacksRef.current.onMapClickBlank(),
       }
     );
@@ -394,6 +535,10 @@ export function App() {
     window.addEventListener('resize', updatePadding);
     return () => window.removeEventListener('resize', updatePadding);
   }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    mapCtrlRef.current?.setPickStartMode(pickingStart);
+  }, [pickingStart]);
 
   useEffect(() => {
     if (mapData) {
@@ -570,16 +715,22 @@ export function App() {
     });
   }, []);
 
-  // Global keyboard shortcuts (Ctrl+K, Space, Arrows)
+  // Global keyboard shortcuts (Ctrl+K, Escape, Space, Arrows)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pickingStart) {
+        e.preventDefault();
+        setPickingStart(false);
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdkOpen((v) => !v);
         return;
       }
 
-      if (storageOpen || aboutOpen || cmdkOpen || lightbox.open || pinDialogCoords) {
+      if (storageOpen || aboutOpen || cmdkOpen || welcomeOpen || lightbox.open || pinDialogCoords) {
         return;
       }
 
@@ -602,9 +753,11 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    pickingStart,
     storageOpen,
     aboutOpen,
     cmdkOpen,
+    welcomeOpen,
     lightbox.open,
     pinDialogCoords,
     handleHudCompleteAndNext,
@@ -651,6 +804,30 @@ export function App() {
     setState((prev) => ({ ...prev, visibleCategories: nextVis }));
   };
 
+  const handleShowAllCategories = () => {
+    if (!mapData) return;
+    const nextVis: Record<string, true> = {};
+    let count = 0;
+    for (const cat of mapData.categories) {
+      if (cat.isVehicleSpawn || cat.groupKey.startsWith('native_vehicle_')) continue;
+      nextVis[cat.key] = true;
+      count += 1;
+    }
+    setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+    toast.info(`Showing all ${count} core map categories`);
+  };
+
+  const handleToggleCategoryGroup = (catKeys: string[], enabled: boolean) => {
+    setState((prev) => {
+      const nextVis = { ...prev.visibleCategories };
+      for (const key of catKeys) {
+        if (enabled) nextVis[key] = true;
+        else delete nextVis[key];
+      }
+      return { ...prev, visibleCategories: nextVis };
+    });
+  };
+
   const handleHideAll = () => {
     setState((prev) => ({ ...prev, visibleCategories: {} }));
   };
@@ -686,12 +863,15 @@ export function App() {
         activeRoute={activeRoute}
         currentTab={currentTab}
         collapsed={sidebarCollapsed}
+        pickingStart={pickingStart}
         dataError={dataError}
         onRetryLoad={bootstrapData}
         onChangeTab={setCurrentTab}
         onToggleCollapsed={() => {
           setSidebarCollapsed((v) => !v);
         }}
+        onStartPickStart={beginPickStart}
+        onCancelPickStart={() => setPickingStart(false)}
         onOpenBackupModal={() => setStorageOpen(true)}
         onOpenAboutModal={() => setAboutOpen(true)}
         onOpenCommandPalette={() => setCmdkOpen(true)}
@@ -760,6 +940,8 @@ export function App() {
           });
         }}
         onShowAll100Categories={handleShowAll100}
+        onShowAllCategories={handleShowAllCategories}
+        onToggleCategoryGroup={handleToggleCategoryGroup}
         onHideAllCategories={handleHideAll}
         onRouteVisibleMarkers={() => {
           if (!mapData) return;
@@ -799,10 +981,7 @@ export function App() {
           }));
         }}
         onClearCustomStart={() => {
-          setState((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, customStart: null },
-          }));
+          applyCustomStartAndRecalculate(null);
         }}
         onDeletePin={(pinId) => {
           setState((prev) => ({
@@ -850,6 +1029,12 @@ export function App() {
             route,
             'All optimal collectibles in this region are already completed!'
           );
+        }}
+        onStartSampleSecret={() => {
+          const portal =
+            SECRET_ROUTES.find((r) => r.id === 'vice_city_portal') ||
+            SECRET_ROUTES[0];
+          if (portal) handleStartSecretRoute(portal);
         }}
         onStartSecretRoute={handleStartSecretRoute}
         onFilterSecretRoute={(def) => {
@@ -911,11 +1096,76 @@ export function App() {
           </div>
         )}
 
+        {pickingStart && (
+          <div
+            id="pick-start-banner"
+            className={`absolute left-1/2 top-3.5 z-15 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-[#00d4ff]/65 bg-[#121a2a]/95 px-3.5 py-1.5 text-xs font-medium text-[#e6f9ff] shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              sidebarCollapsed
+                ? 'md:-translate-x-1/2'
+                : 'md:translate-x-[calc(-50%+195px)]'
+            }`}
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#00d4ff]" />
+            <span className="truncate">
+              Click anywhere on the map to set your route start point
+            </span>
+            <button
+              type="button"
+              id="pick-start-cancel-btn"
+              onClick={() => setPickingStart(false)}
+              className="shrink-0 cursor-pointer rounded-full border border-[#3a2d4f] bg-[#211732] px-2 py-0.5 text-[11px] font-semibold text-[#f3effa] hover:border-[#ff3b9a]"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {!activeRoute && !pickingStart && !mapHintDismissed && (
+          <div
+            id="map-tip-pill"
+            className={`fixed bottom-3 left-1/2 z-14 flex max-w-[calc(100%-20px)] -translate-x-1/2 items-center gap-2 rounded-full border border-[#3a2d4f] bg-[#15101d]/92 px-3 py-1.5 text-[11.5px] text-[#c9bedd] shadow-lg backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              sidebarCollapsed
+                ? 'md:-translate-x-1/2'
+                : 'md:translate-x-[calc(-50%+195px)]'
+            }`}
+          >
+            <span className="truncate">
+              Tip: Click <strong>Set Start</strong> or right-click the map to
+              route from your spot •{' '}
+              <kbd className="font-mono text-[10.5px] text-[#00d4ff]">
+                Ctrl+K
+              </kbd>{' '}
+              to search
+            </span>
+            <button
+              type="button"
+              onClick={beginPickStart}
+              className="shrink-0 cursor-pointer rounded-full border border-[#00d4ff]/45 bg-[#00d4ff]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#5ce1ff] hover:bg-[#00d4ff]/25"
+            >
+              Set Start
+            </button>
+            <button
+              type="button"
+              id="map-tip-dismiss"
+              onClick={dismissMapHint}
+              aria-label="Dismiss map tip"
+              className="shrink-0 cursor-pointer text-[#a89bc0] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <StepHud
           route={activeRoute}
           state={state}
           data={mapData}
           sidebarCollapsed={sidebarCollapsed}
+          pickingStart={pickingStart}
+          hasCustomStart={Boolean(state.settings.customStart)}
+          onTogglePickStart={() =>
+            pickingStart ? setPickingStart(false) : beginPickStart()
+          }
           onPrev={handleHudPrev}
           onCompleteAndNext={handleHudCompleteAndNext}
           onSkipNext={handleHudSkipNext}
@@ -958,26 +1208,16 @@ export function App() {
           }}
           onSetStart={() => {
             if (!contextPoint) return;
-            setState((prev) => ({
-              ...prev,
-              settings: {
-                ...prev.settings,
-                customStart: {
-                  x: contextPoint.x,
-                  y: contextPoint.y,
-                  lng: contextPoint.lng,
-                  lat: contextPoint.lat,
-                },
-              },
-            }));
+            applyCustomStartAndRecalculate({
+              x: contextPoint.x,
+              y: contextPoint.y,
+              lng: contextPoint.lng,
+              lat: contextPoint.lat,
+            });
             setContextPoint(null);
-            toast.success('Route start point updated!');
           }}
           onClearStart={() => {
-            setState((prev) => ({
-              ...prev,
-              settings: { ...prev.settings, customStart: null },
-            }));
+            applyCustomStartAndRecalculate(null);
             setContextPoint(null);
           }}
           onCopyCoords={() => {
@@ -999,7 +1239,32 @@ export function App() {
         onResetProgress={handleResetProgress}
       />
 
-      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+      <AboutDialog
+        open={aboutOpen}
+        onOpenChange={setAboutOpen}
+        onReplayWelcome={() => handleWelcomeOpenChange(true)}
+      />
+
+      <WelcomeDialog
+        open={welcomeOpen}
+        hasData={Boolean(mapData)}
+        onOpenChange={handleWelcomeOpenChange}
+        onChooseTab={setCurrentTab}
+        onStartSampleSweep={() => {
+          if (!mapData) return;
+          const route = buildRegionalCombinedRoute(
+            'vice_metro',
+            mapData,
+            state,
+            getStartPoint()
+          );
+          activateRoute(
+            route,
+            'All optimal collectibles in this region are already completed!'
+          );
+        }}
+        onPickStartOnMap={beginPickStart}
+      />
 
       <LightboxDialog
         open={lightbox.open}

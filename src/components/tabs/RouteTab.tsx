@@ -8,6 +8,7 @@ import {
   ListChecks,
   MapPin,
   Play,
+  Sparkles,
   Trophy,
   X,
 } from 'lucide-react';
@@ -45,9 +46,13 @@ export function RouteTab({
   data,
   snap,
   activeRoute,
+  pickingStart,
+  onStartPickStart,
+  onCancelPickStart,
   onStartStepRoute,
   onFilterStepMap,
   onStartRegionalSweep,
+  onStartSampleSecret,
   onClearCustomStart,
   onJumpToChecklist,
 }: {
@@ -55,9 +60,13 @@ export function RouteTab({
   data: LoadedMapData | null;
   snap: ProgressSnapshot;
   activeRoute: ActiveRoute | null;
+  pickingStart: boolean;
+  onStartPickStart: () => void;
+  onCancelPickStart: () => void;
   onStartStepRoute: (step: GuideStepDef) => void;
   onFilterStepMap: (step: GuideStepDef) => void;
   onStartRegionalSweep: (zoneId: ZoneId) => void;
+  onStartSampleSecret: () => void;
   onClearCustomStart: () => void;
   onJumpToChecklist: () => void;
 }) {
@@ -66,6 +75,8 @@ export function RouteTab({
     phase_2: true,
     phase_5: true,
   });
+  const [sweepsOpen, setSweepsOpen] = useState(false);
+  const [tryBannerDismissed, setTryBannerDismissed] = useState(false);
 
   const togglePhase = (phaseId: string) => {
     setExpandedPhases((prev) => ({ ...prev, [phaseId]: !prev[phaseId] }));
@@ -84,22 +95,109 @@ export function RouteTab({
 
   return (
     <div className="space-y-3">
-      {state.settings.customStart && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2ee59d]/40 bg-[#2ee59d]/10 px-2.5 py-1.5 text-[11.5px]">
-          <span className="flex items-center gap-1.5 text-[#2ee59d]">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              Custom Start: ({Math.round(state.settings.customStart.x)},{' '}
-              {Math.round(state.settings.customStart.y)})
-            </span>
+      <div
+        id="route-start-bar"
+        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11.5px] ${
+          pickingStart
+            ? 'border-[#00d4ff]/60 bg-[#00d4ff]/12'
+            : state.settings.customStart
+              ? 'border-[#2ee59d]/40 bg-[#2ee59d]/10'
+              : 'border-[#36284c] bg-[#1c142a]'
+        }`}
+      >
+        <span
+          className={`flex min-w-0 items-center gap-1.5 ${
+            pickingStart
+              ? 'text-[#5ce1ff]'
+              : state.settings.customStart
+                ? 'text-[#2ee59d]'
+                : 'text-[#a89bc0]'
+          }`}
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate font-medium">
+            {pickingStart
+              ? 'Click anywhere on map…'
+              : state.settings.customStart
+                ? `Start: (${Math.round(state.settings.customStart.x)}, ${Math.round(state.settings.customStart.y)})`
+                : 'Route Start: Auto'}
           </span>
-          <button
-            type="button"
-            onClick={onClearCustomStart}
-            className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-semibold text-[#00d4ff] hover:underline"
-          >
-            <X className="h-3 w-3" /> Reset
-          </button>
+        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {pickingStart ? (
+            <Button
+              size="xs"
+              variant="cyan"
+              id="route-set-start-btn"
+              onClick={onCancelPickStart}
+            >
+              Cancel
+            </Button>
+          ) : (
+            <Button
+              size="xs"
+              variant="secondary"
+              id="route-set-start-btn"
+              onClick={onStartPickStart}
+            >
+              {state.settings.customStart ? 'Move' : 'Set Start on Map'}
+            </Button>
+          )}
+          {state.settings.customStart && !pickingStart && (
+            <button
+              type="button"
+              id="route-reset-start-btn"
+              onClick={onClearCustomStart}
+              className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-semibold text-[#00d4ff] hover:underline"
+            >
+              <X className="h-3 w-3" /> Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      {snap.totalPercent === 0 && !tryBannerDismissed && (
+        <div
+          id="try-live-route-card"
+          className="rounded-xl border border-[#00d4ff]/35 bg-[#171c2c] p-2.5"
+        >
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#5ce1ff]">
+              New here? Try a live route
+            </span>
+            <button
+              type="button"
+              onClick={() => setTryBannerDismissed(true)}
+              aria-label="Dismiss quick start"
+              className="cursor-pointer text-[#a89bc0] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <p className="mb-2 text-[11px] leading-snug text-[#b8abd0]">
+            Preview how turn-by-turn stops, map lines, and ordered Easter egg
+            guides work right away:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="xs"
+              variant="cyan"
+              disabled={!data}
+              onClick={() => onStartRegionalSweep('vice_metro')}
+            >
+              <Compass className="h-3 w-3" />
+              Vice City Sweep
+            </Button>
+            <Button
+              size="xs"
+              variant="secondary"
+              disabled={!data}
+              onClick={onStartSampleSecret}
+            >
+              <Sparkles className="h-3 w-3 text-[#e879f9]" />
+              Vice City Portal (Easter Egg)
+            </Button>
+          </div>
         </div>
       )}
 
@@ -166,6 +264,55 @@ export function RouteTab({
           </p>
         </section>
       )}
+
+      <section
+        id="quick-regional-sweeps-card"
+        className="rounded-xl border border-[#36284c] bg-[#211732]"
+      >
+        <button
+          type="button"
+          onClick={() => setSweepsOpen((v) => !v)}
+          aria-expanded={sweepsOpen}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-bold text-[#f3effa]">
+            <Compass className="h-3.5 w-3.5 shrink-0 text-[#00d4ff]" />
+            <span className="truncate">Quick Regional Ground Sweeps</span>
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Badge variant="cyan">4 regions</Badge>
+            <ChevronDown
+              className={`h-4 w-4 text-[#a89bc0] transition-transform ${
+                sweepsOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+
+        {sweepsOpen && (
+          <div className="border-t border-white/5 px-3 pb-3 pt-2">
+            <p className="mb-2 text-[11.5px] text-[#a89bc0]">
+              Combines remaining Cards (15 fastest sets), Flamingos, Hoops,
+              WAiNK, Magazines &amp; Styles into 1 loop per region:
+            </p>
+            <div className="grid grid-cols-1 gap-1.5">
+              {SWEEP_ZONES.map((z) => (
+                <Button
+                  key={z.id}
+                  size="sm"
+                  variant="secondary"
+                  disabled={!data}
+                  onClick={() => onStartRegionalSweep(z.id)}
+                  className="w-full justify-start"
+                >
+                  <Compass className="h-3.5 w-3.5 shrink-0 text-[#00d4ff]" />
+                  <span className="truncate">{z.name}</span>
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="space-y-2">
         {GUIDE_PHASES.map((phase) => {
@@ -333,32 +480,6 @@ export function RouteTab({
           );
         })}
       </div>
-
-      <section className="rounded-xl border border-[#36284c] bg-[#211732] p-3">
-        <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-bold text-[#f3effa]">
-          <Compass className="h-4 w-4 text-[#00d4ff]" />
-          Quick Regional Ground Sweeps
-        </h3>
-        <p className="mb-2.5 text-[11.5px] text-[#a89bc0]">
-          Combines remaining Cards (15 fastest sets), Flamingos, Hoops, WAiNK,
-          Magazines &amp; Styles into 1 loop per region:
-        </p>
-        <div className="grid grid-cols-1 gap-1.5">
-          {SWEEP_ZONES.map((z) => (
-            <Button
-              key={z.id}
-              size="sm"
-              variant="secondary"
-              disabled={!data}
-              onClick={() => onStartRegionalSweep(z.id)}
-              className="w-full justify-start"
-            >
-              <Compass className="h-3.5 w-3.5 shrink-0 text-[#00d4ff]" />
-              <span className="truncate">{z.name}</span>
-            </Button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

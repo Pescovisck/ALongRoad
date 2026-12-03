@@ -88,7 +88,7 @@ export function SecretsTab({
               </>
             ) : (
               <>
-                <Compass className="h-3 w-3" /> TSP Route
+                <Compass className="h-3 w-3" /> Fastest Path
               </>
             )}
           </Badge>
@@ -169,8 +169,8 @@ export function SecretsTab({
           Optional Mysteries &amp; True 100%
         </strong>
         <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#b8abd0]">
-          Multi-step Easter eggs preserve their exact puzzle order (no TSP
-          reordering) and display button, lever, keypad, and time cues right in
+          Multi-step Easter eggs preserve their exact puzzle order (never
+          reordered) and display button, lever, keypad, and time cues right in
           the HUD.
         </p>
       </div>

@@ -140,6 +140,8 @@ function ingestDatasets(
           `base.${groupKey}.name`,
         ]) || humanizeKey(groupKey);
 
+      const isVehicleCatalogGroup =
+        isVehicleSpawn || groupKey.startsWith('native_vehicle_');
       const resolvedColor = resolveCategoryColor(catKey, groupKey, rawCat.color);
       let cat = categoriesByKey.get(catKey);
       if (!cat) {
@@ -152,11 +154,12 @@ function ingestDatasets(
           color: resolvedColor,
           collectible: Boolean(rawCat.collectible),
           markers: [],
-          isVehicleSpawn,
+          isVehicleSpawn: isVehicleCatalogGroup,
         };
         categoriesByKey.set(catKey, cat);
-      } else if (!cat.color) {
-        cat.color = resolvedColor;
+      } else {
+        if (!cat.color) cat.color = resolvedColor;
+        cat.isVehicleSpawn = cat.isVehicleSpawn || isVehicleCatalogGroup;
       }
 
       const defaultCatDesc = lookupLocale(en, [
