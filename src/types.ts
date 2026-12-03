@@ -156,6 +156,10 @@ export interface ActiveRoute {
   startPoint: { x: number; y: number; label: string } | null;
   requirementIds: string[];
   ordered?: boolean;
+  sourceMeta?:
+    | { kind: 'regional_sweep'; zoneId: ZoneId }
+    | { kind: 'requirement'; requirementIds: string[] }
+    | { kind: 'categories'; categoryKeys: string[]; requirementIds?: string[] };
 }
 
 export interface CustomPin {

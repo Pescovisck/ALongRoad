@@ -18,8 +18,8 @@ export function LightboxDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[94vh] w-[min(94vw,1160px)] max-w-none p-3.5 sm:p-4">
-        <DialogHeader className="mb-2.5 pr-9">
+      <DialogContent className="max-h-[94vh] w-[min(94vw,1160px)] max-w-none p-4">
+        <DialogHeader className="mb-3 flex min-h-7 items-center pr-9">
           <DialogTitle className="truncate text-sm font-bold text-[#f3effa] sm:text-base">
             {caption || 'Location Preview'}
           </DialogTitle>

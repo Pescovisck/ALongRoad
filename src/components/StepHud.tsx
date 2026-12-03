@@ -8,6 +8,7 @@ import {
   Crosshair,
   Lightbulb,
   List,
+  MapPin,
   Maximize2,
   Navigation,
   X,
@@ -39,6 +40,9 @@ export function StepHud({
   state,
   data,
   sidebarCollapsed,
+  pickingStart,
+  hasCustomStart,
+  onTogglePickStart,
   onPrev,
   onCompleteAndNext,
   onSkipNext,
@@ -52,6 +56,9 @@ export function StepHud({
   state: AppState;
   data: LoadedMapData | null;
   sidebarCollapsed: boolean;
+  pickingStart: boolean;
+  hasCustomStart: boolean;
+  onTogglePickStart: () => void;
   onPrev: () => void;
   onCompleteAndNext: () => void;
   onSkipNext: () => void;
@@ -161,6 +168,28 @@ export function StepHud({
           <Badge variant="cyan" className="mr-0.5 whitespace-nowrap">
             {formatDistance(remainingDist)} left
           </Badge>
+          {!route.ordered && (
+            <Button
+              size="xs"
+              variant={pickingStart ? 'cyan' : 'secondary'}
+              id="hud-set-start-btn"
+              onClick={onTogglePickStart}
+              title="Pick a new start point on the map & recalculate route"
+              aria-pressed={pickingStart}
+              className="h-6 rounded-md px-2 text-[10.5px]"
+            >
+              <MapPin
+                className={`h-3 w-3 ${
+                  pickingStart
+                    ? ''
+                    : hasCustomStart
+                      ? 'text-[#2ee59d]'
+                      : 'text-[#00d4ff]'
+                }`}
+              />
+              {pickingStart ? 'Pick Map…' : 'Set Start'}
+            </Button>
+          )}
           <Button
             size="icon"
             variant="secondary"

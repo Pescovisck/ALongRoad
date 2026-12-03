@@ -10,6 +10,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react';
 import { resolveCategoryColor } from '../config/markerColors';
 import { GUIDE_PHASES } from '../data/checklistData';
@@ -22,7 +23,7 @@ import type {
   SecretRouteDef,
 } from '../types';
 import { CategoryIconBadge } from './CategoryIconBadge';
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog';
 
 export function CommandPalette({
   open,
@@ -92,20 +93,32 @@ export function CommandPalette({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-w-[min(92vw,560px)] overflow-hidden p-0">
+      <DialogContent
+        hideClose
+        className="w-[min(92vw,560px)] max-w-[min(92vw,560px)] overflow-hidden p-0"
+      >
         <DialogTitle className="sr-only">Quick Command Search</DialogTitle>
         <Command
           shouldFilter={false}
           className="flex flex-col bg-[#181124] text-[#f3effa]"
         >
-          <div className="flex items-center gap-2 border-b border-[#36284c] px-3 py-2.5 pr-10">
+          <div
+            id="cmdk-header-row"
+            className="flex items-center gap-2 border-b border-[#36284c] px-3 py-2"
+          >
             <Search className="h-4 w-4 shrink-0 text-[#00d4ff]" />
             <Command.Input
               value={query}
               onValueChange={setQuery}
               placeholder="Jump to markers, Easter eggs, 100% routes, or actions..."
-              className="w-full bg-transparent text-xs text-[#f3effa] placeholder:text-[#7c6f94] focus:outline-none"
+              className="flex-1 bg-transparent text-xs text-[#f3effa] placeholder:text-[#7c6f94] focus:outline-none"
             />
+            <DialogClose
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#3a2d4f] bg-[#251c36] text-[#a89bc0] transition-colors hover:border-[#ff3b9a] hover:text-white"
+              aria-label="Close"
+            >
+              <X className="h-3.5 w-3.5" />
+            </DialogClose>
           </div>
 
           <Command.List className="max-h-[360px] overflow-y-auto p-2 vice-scroll">
@@ -206,7 +219,7 @@ export function CommandPalette({
                         {def.title}
                       </span>
                       <span className="block truncate text-[11px] text-[#a89bc0]">
-                        {def.ordered ? 'Strict Order' : 'TSP Route'} •{' '}
+                        {def.ordered ? 'Strict Order' : 'Fastest Path'} •{' '}
                         {def.badge}
                       </span>
                     </span>

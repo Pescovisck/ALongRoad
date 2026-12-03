@@ -349,6 +349,7 @@ export function buildRequirementRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: reqIds,
+    sourceMeta: { kind: 'requirement', requirementIds: reqIds },
   };
 }
 
@@ -388,6 +389,7 @@ export function buildCategoryRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: reqIds,
+    sourceMeta: { kind: 'categories', categoryKeys, requirementIds: reqIds },
   };
 }
 
@@ -437,6 +439,7 @@ export function buildRegionalCombinedRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: groundReqIds,
+    sourceMeta: { kind: 'regional_sweep', zoneId },
   };
 }
 

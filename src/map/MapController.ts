@@ -48,6 +48,12 @@ export interface MapCallbacks {
     clientX: number;
     clientY: number;
   }) => void;
+  onMapPickStart: (info: {
+    x: number;
+    y: number;
+    lng: number;
+    lat: number;
+  }) => void;
   onMapClickBlank: () => void;
 }
 
@@ -63,6 +69,7 @@ export class MapController {
   private map: maplibregl.Map;
   private isLoaded = false;
   private leftPadding = 0;
+  private pickStartMode = false;
   private rawIcons = new Map<string, HTMLImageElement | 'error'>();
   private pendingRawIcons = new Set<string>();
   private generatedStopImages = new Set<string>();
@@ -185,6 +192,16 @@ export class MapController {
     });
 
     this.map.on('click', (e) => {
+      if (this.pickStartMode) {
+        const [x, y] = lngLatToGame(e.lngLat.lng, e.lngLat.lat);
+        this.callbacks.onMapPickStart({
+          x,
+          y,
+          lng: e.lngLat.lng,
+          lat: e.lngLat.lat,
+        });
+        return;
+      }
       const features = this.map.queryRenderedFeatures(e.point, {
         layers: ['route-stops-layer', 'markers-layer', 'custom-pins-layer'].filter(
           (id) => Boolean(this.map.getLayer(id))
@@ -487,15 +504,16 @@ export class MapController {
     // Hover cursors
     for (const layerId of ['markers-layer', 'route-stops-layer', 'custom-pins-layer']) {
       this.map.on('mouseenter', layerId, () => {
-        this.map.getCanvas().style.cursor = 'pointer';
+        this.map.getCanvas().style.cursor = this.pickStartMode ? 'crosshair' : 'pointer';
       });
       this.map.on('mouseleave', layerId, () => {
-        this.map.getCanvas().style.cursor = '';
+        this.map.getCanvas().style.cursor = this.pickStartMode ? 'crosshair' : '';
       });
     }
 
     // Click handlers
     this.map.on('click', 'route-stops-layer', (e) => {
+      if (this.pickStartMode) return;
       const feat = e.features?.[0];
       if (!feat) return;
       const stopIdx = Number(feat.properties?.stopIndex);
@@ -510,6 +528,7 @@ export class MapController {
     });
 
     this.map.on('click', 'markers-layer', (e) => {
+      if (this.pickStartMode) return;
       const feat = e.features?.[0];
       if (!feat) return;
       const markerId = String(feat.properties?.markerId || '');
@@ -520,6 +539,7 @@ export class MapController {
     });
 
     this.map.on('click', 'custom-pins-layer', (e) => {
+      if (this.pickStartMode) return;
       const feat = e.features?.[0];
       if (!feat) return;
       const pinId = String(feat.properties?.pinId || '');
@@ -528,6 +548,11 @@ export class MapController {
         this.openCustomPinPopup(pin);
       }
     });
+  }
+
+  public setPickStartMode(active: boolean): void {
+    this.pickStartMode = active;
+    this.map.getCanvas().style.cursor = active ? 'crosshair' : '';
   }
 
   public setStyle(styleId: MapStyleId): void {

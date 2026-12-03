@@ -41,7 +41,7 @@ export const DialogContent = React.forwardRef<
       {children}
       {!hideClose && (
         <DialogPrimitive.Close
-          className="absolute right-3.5 top-3.5 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#3a2d4f] bg-[#251c36] text-[#a89bc0] transition-colors hover:border-[#ff3b9a] hover:text-white"
+          className="absolute right-4 top-4 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#3a2d4f] bg-[#251c36] text-[#a89bc0] transition-colors hover:border-[#ff3b9a] hover:text-white"
           aria-label="Close"
         >
           <X className="h-3.5 w-3.5" />

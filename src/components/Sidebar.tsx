@@ -31,10 +31,13 @@ export function Sidebar({
   activeRoute,
   currentTab,
   collapsed,
+  pickingStart,
   dataError,
   onRetryLoad,
   onChangeTab,
   onToggleCollapsed,
+  onStartPickStart,
+  onCancelPickStart,
   onOpenBackupModal,
   onOpenAboutModal,
   onOpenCommandPalette,
@@ -48,6 +51,8 @@ export function Sidebar({
   onSetManualCount,
   onToggleCategory,
   onShowAll100Categories,
+  onShowAllCategories,
+  onToggleCategoryGroup,
   onHideAllCategories,
   onRouteVisibleMarkers,
   onLoadVehicleSpawns,
@@ -57,6 +62,7 @@ export function Sidebar({
   onDeletePin,
   onFlyToPin,
   onStartRegionalSweep,
+  onStartSampleSecret,
   onStartSecretRoute,
   onFilterSecretRoute,
 }: {
@@ -65,10 +71,13 @@ export function Sidebar({
   activeRoute: ActiveRoute | null;
   currentTab: SidebarTab;
   collapsed: boolean;
+  pickingStart: boolean;
   dataError: string | null;
   onRetryLoad: () => void;
   onChangeTab: (tab: SidebarTab) => void;
   onToggleCollapsed: () => void;
+  onStartPickStart: () => void;
+  onCancelPickStart: () => void;
   onOpenBackupModal: () => void;
   onOpenAboutModal: () => void;
   onOpenCommandPalette: () => void;
@@ -82,9 +91,11 @@ export function Sidebar({
   onSetManualCount: (reqId: string, val: number) => void;
   onToggleCategory: (catKey: string) => void;
   onShowAll100Categories: () => void;
+  onShowAllCategories: () => void;
+  onToggleCategoryGroup: (catKeys: string[], enabled: boolean) => void;
   onHideAllCategories: () => void;
   onRouteVisibleMarkers: () => void;
-  onLoadVehicleSpawns: () => void;
+  onLoadVehicleSpawns: () => Promise<void> | void;
   onSelectMarkerFromSearch: (marker: GameMarker) => void;
   onToggleSetting: (
     key: 'hideCompleted' | 'showDistricts' | 'autoAdvanceCamera'
@@ -93,6 +104,7 @@ export function Sidebar({
   onDeletePin: (pinId: string) => void;
   onFlyToPin: (pinId: string) => void;
   onStartRegionalSweep: (zoneId: ZoneId) => void;
+  onStartSampleSecret: () => void;
   onStartSecretRoute: (def: SecretRouteDef) => void;
   onFilterSecretRoute: (def: SecretRouteDef) => void;
 }) {
@@ -160,15 +172,18 @@ export function Sidebar({
 
             <div className="flex shrink-0 items-center gap-1.5">
               <Button
-                size="icon"
+                size="sm"
                 variant="secondary"
                 id="open-cmdk-btn"
                 onClick={onOpenCommandPalette}
                 title="Quick Search (Ctrl+K)"
                 aria-label="Quick Search (Ctrl+K)"
-                className="h-7 w-7 rounded-full"
+                className="h-7 gap-1 rounded-full px-2 text-[11px] font-medium"
               >
-                <Search className="h-3.5 w-3.5" />
+                <Search className="h-3 w-3" />
+                <span className="font-mono text-[10px] text-[#a89bc0]">
+                  Ctrl K
+                </span>
               </Button>
               <Button
                 size="sm"
@@ -187,8 +202,8 @@ export function Sidebar({
                 variant="secondary"
                 id="open-about-btn"
                 onClick={onOpenAboutModal}
-                title="About & Credits"
-                aria-label="About & Credits"
+                title="Features, Controls & Help"
+                aria-label="Features, Controls & Help"
                 className="h-7 w-7 rounded-full"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -292,9 +307,13 @@ export function Sidebar({
               data={data}
               snap={snap}
               activeRoute={activeRoute}
+              pickingStart={pickingStart}
+              onStartPickStart={onStartPickStart}
+              onCancelPickStart={onCancelPickStart}
               onStartStepRoute={onStartStepRoute}
               onFilterStepMap={onFilterStepMap}
               onStartRegionalSweep={onStartRegionalSweep}
+              onStartSampleSecret={onStartSampleSecret}
               onClearCustomStart={onClearCustomStart}
               onJumpToChecklist={() => handleTabChange('checklist')}
             />
@@ -327,6 +346,8 @@ export function Sidebar({
               data={data}
               onToggleCategory={onToggleCategory}
               onShowAll100Categories={onShowAll100Categories}
+              onShowAllCategories={onShowAllCategories}
+              onToggleCategoryGroup={onToggleCategoryGroup}
               onHideAllCategories={onHideAllCategories}
               onRouteVisibleMarkers={onRouteVisibleMarkers}
               onLoadVehicleSpawns={onLoadVehicleSpawns}
