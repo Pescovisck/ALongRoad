@@ -6,6 +6,13 @@ export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kala
 
 export type ChecklistSectionId = 'story' | 'tasks' | 'exploration' | 'discovery';
 
+export interface MarkerSubItem {
+  key: string;
+  label: string;
+  kind?: string;
+  parTimeMs?: number;
+}
+
 export interface GameMarker {
   id: string; // `${categoryKey}::${key}`
   key: string;
@@ -29,6 +36,10 @@ export interface GameMarker {
   zoneId: ZoneId;
   zoneName: string;
   uniqueTitle: string | null; // For deduplicating reading collectibles
+  missionCount?: number;
+  subItems?: MarkerSubItem[];
+  source?: 'gtavimap' | 'gtadb';
+  realWorldRef?: string;
 }
 
 export interface MarkerCategory {
@@ -41,6 +52,7 @@ export interface MarkerCategory {
   collectible: boolean;
   markers: GameMarker[];
   isVehicleSpawn?: boolean;
+  isGtadbLandmark?: boolean;
 }
 
 export interface DistrictLabel {
@@ -62,6 +74,7 @@ export interface LoadedMapData {
   markersById: Map<string, GameMarker>;
   districts: DistrictLabel[];
   vehicleSpawnsLoaded: boolean;
+  gtadbLandmarksLoaded: boolean;
 }
 
 export interface StoryMission {
@@ -183,6 +196,7 @@ export interface AppSettings {
 
 export interface AppState {
   completedMarkers: Record<string, true>;
+  completedSubItems: Record<string, true>;
   completedVaults: Record<string, true>;
   completedMeditationsPartner: Record<string, true>;
   completedMissions: Record<string, true>;

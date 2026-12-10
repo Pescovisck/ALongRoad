@@ -19,7 +19,11 @@ import {
   renderTintedIconCanvas,
 } from '../lib/iconTint';
 import { CHECKLIST_REQUIREMENTS } from '../data/checklistData';
-import { computeProgress, isMarkerCompleted } from '../state/store';
+import {
+  computeProgress,
+  getMarkerMissionSubItems,
+  isMarkerCompleted,
+} from '../state/store';
 import type {
   ActiveRoute,
   AppState,
@@ -34,6 +38,7 @@ let protocolRegistered = false;
 
 export interface MapCallbacks {
   onToggleMarkerComplete: (marker: GameMarker) => void;
+  onToggleSubItemComplete: (marker: GameMarker, subItemKey: string) => void;
   onToggleVaultComplete: (marker: GameMarker) => void;
   onToggleMeditationPartner: (marker: GameMarker) => void;
   onStartRouteFromMarker: (marker: GameMarker) => void;
@@ -63,6 +68,14 @@ function escapeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function formatParTime(ms?: number): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
+  const totalSec = Math.round(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
 export class MapController {
@@ -841,6 +854,37 @@ export class MapController {
     const isMeditation = marker.categoryKey === 'native_meditations';
     const vaultDone = Boolean(this.lastState.completedVaults[marker.id]);
     const partnerDone = Boolean(this.lastState.completedMeditationsPartner[marker.id]);
+    const subItems = getMarkerMissionSubItems(marker);
+    const parentChecked = Boolean(this.lastState.completedMarkers[marker.id]);
+    const subDoneCount =
+      subItems.length > 0
+        ? parentChecked
+          ? subItems.length
+          : subItems.filter((s) =>
+              Boolean(this.lastState!.completedSubItems[s.key])
+            ).length
+        : 0;
+    const subItemsHtml =
+      subItems.length > 0
+        ? `<div class="popup-subitems">
+             <div class="popup-subitems-head">
+               <span>Trials / Events</span>
+               <span>${subDoneCount}/${subItems.length}</span>
+             </div>
+             ${subItems
+               .map((item) => {
+                 const itemDone =
+                   parentChecked ||
+                   Boolean(this.lastState!.completedSubItems[item.key]);
+                 const parLabel = formatParTime(item.parTimeMs);
+                 return `<button type="button" class="popup-subitem-btn ${itemDone ? 'is-done' : ''}" data-subkey="${escapeHtml(item.key)}">
+                   <span class="popup-subitem-label">${itemDone ? '✓' : '○'} ${escapeHtml(item.label)}</span>
+                   ${parLabel ? `<span class="popup-subitem-par">Par ${escapeHtml(parLabel)}</span>` : ''}
+                 </button>`;
+               })
+               .join('')}
+           </div>`
+        : '';
 
     const linkedReqs = CHECKLIST_REQUIREMENTS.filter(
       (r) =>
@@ -882,7 +926,9 @@ export class MapController {
       <h3 class="popup-title">${escapeHtml(marker.name)}</h3>
       ${marker.hint ? `<p class="popup-hint"><strong>Tip:</strong> ${escapeHtml(marker.hint.replace(/\[\[([^\]]+)\]\]/g, '$1'))}</p>` : ''}
       ${marker.description ? `<p class="popup-desc">${escapeHtml(marker.description.replace(/\[\[([^\]]+)\]\]/g, '$1'))}</p>` : ''}
+      ${marker.realWorldRef ? `<p class="popup-realworld"><strong>Real-world:</strong> ${escapeHtml(marker.realWorldRef)}</p>` : ''}
       ${reqBadgesHtml ? `<div class="popup-reqs">${reqBadgesHtml}</div>` : ''}
+      ${subItemsHtml}
       ${
         marker.screenshotUrl
           ? `<button type="button" class="popup-thumb-btn" title="Click to enlarge">
@@ -892,6 +938,11 @@ export class MapController {
           : ''
       }
       <div class="popup-coords">Coords: ${Math.round(marker.x)}, ${Math.round(marker.y)}</div>
+      ${
+        marker.source === 'gtadb'
+          ? `<div class="popup-source">Source: <a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">gtadb.org</a> (CC BY 4.0)</div>`
+          : ''
+      }
       <div class="popup-actions">
         <button type="button" class="popup-btn-complete ${done ? 'is-done' : ''}">
           ${done ? '✓ Completed (Undo)' : '✓ Mark Completed'}
@@ -921,25 +972,42 @@ export class MapController {
       });
     }
 
+    const refreshPopupAfterState = () => {
+      window.setTimeout(() => {
+        if (container.isConnected) {
+          this.openMarkerPopup(marker);
+        }
+      }, 30);
+    };
+
+    container.querySelectorAll<HTMLButtonElement>('.popup-subitem-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const subKey = btn.getAttribute('data-subkey');
+        if (!subKey) return;
+        this.callbacks.onToggleSubItemComplete(marker, subKey);
+        refreshPopupAfterState();
+      });
+    });
+
     container
       .querySelector('.popup-btn-complete')
       ?.addEventListener('click', () => {
         this.callbacks.onToggleMarkerComplete(marker);
-        this.openMarkerPopup(marker);
+        refreshPopupAfterState();
       });
 
     container
       .querySelector('.popup-btn-vault')
       ?.addEventListener('click', () => {
         this.callbacks.onToggleVaultComplete(marker);
-        this.openMarkerPopup(marker);
+        refreshPopupAfterState();
       });
 
     container
       .querySelector('.popup-btn-partner')
       ?.addEventListener('click', () => {
         this.callbacks.onToggleMeditationPartner(marker);
-        this.openMarkerPopup(marker);
+        refreshPopupAfterState();
       });
 
     container

@@ -70,7 +70,8 @@ export function CommandPalette({
       if (
         m.name.toLowerCase().includes(q) ||
         m.regionName.toLowerCase().includes(q) ||
-        m.categoryKey.toLowerCase().includes(q)
+        m.categoryKey.toLowerCase().includes(q) ||
+        m.realWorldRef?.toLowerCase().includes(q)
       ) {
         hits.push(m);
         if (hits.length >= 25) break;

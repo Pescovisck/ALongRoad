@@ -38,7 +38,7 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     section: 'ordered_mysteries',
     title: 'Presidential Bunkers',
     subtitle: 'Memorial → Sharktooth Island → Big Pine Bunker',
-    badge: '3 Steps',
+    badge: '4 Steps',
     categoryKeys: ['native_presidential_bunkers'],
     ordered: true,
     summary:
@@ -147,9 +147,9 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
   {
     id: 'secret_misc_easter_eggs',
     section: 'easter_egg_tour',
-    title: 'All 25 Standalone Easter Eggs Tour',
+    title: 'All 29 Standalone Easter Eggs Tour',
     subtitle: 'Shortest-path sightseeing loop across Leonida',
-    badge: '25 Stops',
+    badge: '29 Stops',
     categoryKeys: ['easter_eggs_misc'],
     ordered: false,
     summary:
@@ -201,15 +201,41 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
   {
     id: 'bonus_meteorites',
     section: 'bonus_collectibles',
-    title: 'All 305 Meteorites',
+    title: 'All 312 Meteorites',
     subtitle: 'Full meteorite field sweep',
-    badge: '305 Stops',
+    badge: '312 Stops',
     categoryKeys: ['native_meteorites'],
     ordered: false,
     summary:
-      'Shortest-path route across all 305 Meteorite spawns for true completionists.',
+      'Shortest-path route across all 312 Meteorite spawns for true completionists.',
     icon: 'meteorites_blip',
     color: '#f97316',
+  },
+  {
+    id: 'bonus_kenton_relics',
+    section: 'bonus_collectibles',
+    title: "All 41 Kenton's Relics",
+    subtitle: 'Collectible relics tied to Kenton across Leonida',
+    badge: '41 Stops',
+    categoryKeys: ['native_kenton_relics'],
+    ordered: false,
+    summary:
+      "Gather all 41 of Kenton's Relics scattered across Leonida's coasts, islands, and shipwrecks.",
+    icon: 'kentons_treasures_blip',
+    color: '#f59e0b',
+  },
+  {
+    id: 'bonus_kirk_effigies',
+    section: 'bonus_collectibles',
+    title: "All 9 Kirk's Effigies",
+    subtitle: 'Hidden effigy locations across Leonida',
+    badge: '9 Stops',
+    categoryKeys: ['kirk_effigy'],
+    ordered: false,
+    summary:
+      "Track down all 9 of Kirk's Effigies across Leonida in one short loop.",
+    icon: 'blip_mission_kirk',
+    color: '#fb7185',
   },
   {
     id: 'bonus_scoop_containers',

@@ -10,6 +10,7 @@ import {
 import {
   computeCardSets,
   computeProgress,
+  getMarkerCompletedUnitCount,
   isMarkerCompleted,
 } from '../state/store';
 import type {
@@ -27,19 +28,10 @@ export interface Point2D {
   label?: string;
 }
 
-/**
- * Selects the tightest `count` markers from `candidates` using local cluster density
- * (or proximity to `startPoint` if provided) so partial-quota routes drop remote outliers.
- */
-function pickDensestSubset(
+function rankByDensityAndProximity(
   candidates: GameMarker[],
-  count: number,
   startPoint?: Point2D | null
 ): GameMarker[] {
-  if (count <= 0) return [];
-  if (candidates.length <= count) return [...candidates];
-
-  // Compute reference centroid (Vice City / startPoint or median of candidates)
   let cx = startPoint?.x ?? 0;
   let cy = startPoint?.y ?? 0;
   if (!startPoint) {
@@ -71,7 +63,21 @@ function pickDensestSubset(
   });
 
   scored.sort((a, b) => a.score - b.score);
-  return scored.slice(0, count).map((s) => s.marker);
+  return scored.map((s) => s.marker);
+}
+
+/**
+ * Selects the tightest `count` markers from `candidates` using local cluster density
+ * (or proximity to `startPoint` if provided) so partial-quota routes drop remote outliers.
+ */
+function pickDensestSubset(
+  candidates: GameMarker[],
+  count: number,
+  startPoint?: Point2D | null
+): GameMarker[] {
+  if (count <= 0) return [];
+  if (candidates.length <= count) return [...candidates];
+  return rankByDensityAndProximity(candidates, startPoint).slice(0, count);
 }
 
 export function getOptimalMarkersForRequirement(
@@ -172,7 +178,44 @@ export function getOptimalMarkersForRequirement(
     return pickDensestSubset(incomplete, spotsNeeded, startPoint);
   }
 
-  // 6. Standard marker-backed categories
+  // 6. Multi-mission spots (Drone Trials & Unique Races)
+  if (reqId === 'drone_trials' || reqId === 'unique_races') {
+    const allIncomplete: GameMarker[] = [];
+    let totalRemainingUnits = 0;
+    for (const catKey of def.categoryKeys) {
+      const cat = data.categoriesByKey.get(catKey);
+      if (!cat) continue;
+      for (const m of cat.markers) {
+        if (reqId === 'unique_races' && !m.collectible && !m.missionCount) continue;
+        if (isMarkerCompleted(state, m, data)) continue;
+        const total = m.missionCount && m.missionCount > 0 ? m.missionCount : 1;
+        const done = getMarkerCompletedUnitCount(state, m);
+        const rem = Math.max(0, total - done);
+        if (rem > 0) {
+          allIncomplete.push(m);
+          totalRemainingUnits += rem;
+        }
+      }
+    }
+
+    if (reqId === 'drone_trials' || totalRemainingUnits <= remainingNeeded) {
+      return allIncomplete;
+    }
+
+    // For partial quota (30 of 40 races), pick tightest cluster whose races sum to remainingNeeded
+    const ranked = rankByDensityAndProximity(allIncomplete, startPoint);
+    const selected: GameMarker[] = [];
+    let accumulated = 0;
+    for (const m of ranked) {
+      selected.push(m);
+      const total = m.missionCount && m.missionCount > 0 ? m.missionCount : 1;
+      accumulated += Math.max(0, total - getMarkerCompletedUnitCount(state, m));
+      if (accumulated >= remainingNeeded) break;
+    }
+    return selected;
+  }
+
+  // 7. Standard marker-backed categories
   const allIncomplete: GameMarker[] = [];
   for (const catKey of def.categoryKeys) {
     const cat = data.categoriesByKey.get(catKey);

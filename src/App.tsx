@@ -18,6 +18,7 @@ import {
 import { SECRET_ROUTES } from './data/secretsRoutesData';
 import {
   loadCoreMapData,
+  loadDeferredGtadbLandmarks,
   loadDeferredVehicleSpawns,
 } from './data/dataLoader';
 import { MapController, type MapCallbacks } from './map/MapController';
@@ -30,6 +31,7 @@ import {
 import {
   computeProgress,
   createDefaultState,
+  getMarkerMissionSubItems,
   isMarkerCompleted,
   loadState,
   mergeAppStates,
@@ -147,7 +149,19 @@ export function App() {
       if (nextDone) nextCompleted[marker.id] = true;
       else delete nextCompleted[marker.id];
 
-      return { ...prevState, completedMarkers: nextCompleted };
+      const nextSub = { ...prevState.completedSubItems };
+      if (marker.subItems && marker.subItems.length > 0) {
+        for (const item of marker.subItems) {
+          if (nextDone) nextSub[item.key] = true;
+          else delete nextSub[item.key];
+        }
+      }
+
+      return {
+        ...prevState,
+        completedMarkers: nextCompleted,
+        completedSubItems: nextSub,
+      };
     },
     []
   );
@@ -321,6 +335,41 @@ export function App() {
     onToggleMarkerComplete: (marker) => {
       setState((prev) => toggleMarkerState(prev, marker));
     },
+    onToggleSubItemComplete: (marker, subItemKey) => {
+      setState((prev) => {
+        const nextCompleted = { ...prev.completedMarkers };
+        const nextSub = { ...prev.completedSubItems };
+        const wasParentDone = Boolean(prev.completedMarkers[marker.id]);
+        const missionItems = getMarkerMissionSubItems(marker);
+
+        if (wasParentDone && marker.subItems) {
+          for (const item of marker.subItems) {
+            nextSub[item.key] = true;
+          }
+        }
+
+        if (nextSub[subItemKey]) {
+          delete nextSub[subItemKey];
+        } else {
+          nextSub[subItemKey] = true;
+        }
+
+        if (
+          missionItems.length > 0 &&
+          missionItems.every((s) => Boolean(nextSub[s.key]))
+        ) {
+          nextCompleted[marker.id] = true;
+        } else {
+          delete nextCompleted[marker.id];
+        }
+
+        return {
+          ...prev,
+          completedMarkers: nextCompleted,
+          completedSubItems: nextSub,
+        };
+      });
+    },
     onToggleVaultComplete: (marker) => {
       setState((prev) => {
         const nextVaults = { ...prev.completedVaults };
@@ -450,6 +499,8 @@ export function App() {
       {
         onToggleMarkerComplete: (m) =>
           mapCallbacksRef.current.onToggleMarkerComplete(m),
+        onToggleSubItemComplete: (m, subKey) =>
+          mapCallbacksRef.current.onToggleSubItemComplete(m, subKey),
         onToggleVaultComplete: (m) =>
           mapCallbacksRef.current.onToggleVaultComplete(m),
         onToggleMeditationPartner: (m) =>
@@ -809,7 +860,13 @@ export function App() {
     const nextVis: Record<string, true> = {};
     let count = 0;
     for (const cat of mapData.categories) {
-      if (cat.isVehicleSpawn || cat.groupKey.startsWith('native_vehicle_')) continue;
+      if (
+        cat.isVehicleSpawn ||
+        cat.isGtadbLandmark ||
+        cat.groupKey.startsWith('native_vehicle_')
+      ) {
+        continue;
+      }
       nextVis[cat.key] = true;
       count += 1;
     }
@@ -971,7 +1028,28 @@ export function App() {
           const nextData = await loadDeferredVehicleSpawns(mapData);
           setMapData(nextData);
           setLoadingText(null);
-          toast.success('Loaded all 17,097 map markers!');
+          toast.success(
+            `Loaded ${nextData.markers.length.toLocaleString()} map markers!`
+          );
+        }}
+        onLoadGtadbLandmarks={async () => {
+          if (!mapData) return;
+          setLoadingText('Loading GTADB Landmarks (CC BY 4.0)...');
+          try {
+            const nextData = await loadDeferredGtadbLandmarks(mapData);
+            const landmarkCount = nextData.categories
+              .filter((c) => c.isGtadbLandmark)
+              .reduce((sum, c) => sum + c.markers.length, 0);
+            setMapData(nextData);
+            toast.success(
+              `Loaded ${landmarkCount.toLocaleString()} GTADB landmarks (CC BY 4.0)`
+            );
+          } catch (err) {
+            console.error('Failed to load GTADB landmarks:', err);
+            toast.error('Could not load GTADB Landmarks dataset.');
+          } finally {
+            setLoadingText(null);
+          }
         }}
         onSelectMarkerFromSearch={handleSelectMarker}
         onToggleSetting={(key) => {
