@@ -10,7 +10,13 @@ import type {
   GameMarker,
   LoadedMapData,
   MarkerCategory,
+  MarkerSubItem,
 } from '../types';
+
+const GTADB_LANDMARKS_URL =
+  'https://raw.githubusercontent.com/rolux/gtadb.org/main/map/data/6/landmarks.json';
+const GTADB_PHOTO_BASE_URL =
+  'https://raw.githubusercontent.com/rolux/gtadb.org/main/map/photos/6/';
 
 const DEFERRED_VEHICLE_DATASETS = new Set([
   'native-vehicle-spawns',
@@ -27,6 +33,20 @@ interface DatasetManifestEntry {
   type?: string;
 }
 
+interface RawChecklistItem {
+  key: string;
+  label?: string;
+  labelI18nKey?: string;
+  level?: number;
+  parTimeMs?: number;
+}
+
+interface RawChecklistGroup {
+  key: string;
+  kind?: string;
+  items?: RawChecklistItem[];
+}
+
 interface RawMarker {
   key: string;
   i18nKey?: string;
@@ -37,6 +57,8 @@ interface RawMarker {
   z?: number;
   mapRegion?: string;
   collectible?: boolean;
+  missionKeys?: string[];
+  checklist?: RawChecklistGroup[];
 }
 
 interface RawCategory {
@@ -109,6 +131,54 @@ async function fetchJson<T>(relativePath: string): Promise<T> {
     throw new Error(`HTTP ${res.status} fetching ${relativePath}`);
   }
   return (await res.json()) as T;
+}
+
+function parseMarkerSubItems(
+  rawChecklist: RawChecklistGroup[] | undefined,
+  en: Record<string, string>
+): MarkerSubItem[] | undefined {
+  if (!Array.isArray(rawChecklist) || rawChecklist.length === 0) return undefined;
+  const primaryGroup =
+    rawChecklist.find((g) => g.kind === 'missions' && g.items?.length) ||
+    rawChecklist.find((g) => Array.isArray(g.items) && g.items.length > 0);
+  if (!primaryGroup?.items?.length) return undefined;
+
+  const challengeGroup = rawChecklist.find(
+    (g) => g.kind === 'challenges' && g.items?.length
+  );
+  const parByLevel = new Map<number, number>();
+  const parByIndex: Array<number | undefined> = [];
+  if (challengeGroup?.items) {
+    for (const c of challengeGroup.items) {
+      parByIndex.push(typeof c.parTimeMs === 'number' ? c.parTimeMs : undefined);
+      if (typeof c.level === 'number' && typeof c.parTimeMs === 'number') {
+        parByLevel.set(c.level, c.parTimeMs);
+      }
+    }
+  }
+
+  return primaryGroup.items.map((item, idx) => {
+    const resolvedLabel =
+      lookupLocale(en, [
+        item.labelI18nKey,
+        item.labelI18nKey ? `base.${item.labelI18nKey}.name` : undefined,
+        item.key ? `base.${item.key}.name` : undefined,
+      ]) ||
+      (item.label && item.label.trim()) ||
+      humanizeKey(item.key);
+    const parTimeMs =
+      typeof item.parTimeMs === 'number'
+        ? item.parTimeMs
+        : typeof item.level === 'number'
+          ? parByLevel.get(item.level)
+          : parByIndex[idx];
+    return {
+      key: item.key,
+      label: resolvedLabel,
+      kind: primaryGroup.kind,
+      parTimeMs,
+    };
+  });
 }
 
 function ingestDatasets(
@@ -223,6 +293,11 @@ function ingestDatasets(
           catKey === 'native_reading_collectibles'
             ? markerName.replace(/\s+\([^)]+\)$/, '').trim()
             : null;
+        const subItems = parseMarkerSubItems(rawM.checklist, en);
+        const missionCount =
+          Array.isArray(rawM.missionKeys) && rawM.missionKeys.length > 0
+            ? rawM.missionKeys.length
+            : undefined;
 
         const marker: GameMarker = {
           id,
@@ -250,6 +325,9 @@ function ingestDatasets(
           zoneId: region.zoneId,
           zoneName: region.zoneName,
           uniqueTitle,
+          missionCount,
+          subItems,
+          source: 'gtavimap',
         };
 
         cat.markers.push(marker);
@@ -334,6 +412,7 @@ export async function loadCoreMapData(
     markersById,
     districts,
     vehicleSpawnsLoaded: false,
+    gtadbLandmarksLoaded: false,
   };
 }
 
@@ -371,5 +450,191 @@ export async function loadDeferredVehicleSpawns(
     ),
     markers: Array.from(existing.markersById.values()),
     vehicleSpawnsLoaded: true,
+  };
+}
+
+const GTADB_CATEGORY_DEFS: Record<string, { key: string; name: string }> = {
+  gtadb_enterable: { key: 'gtadb_enterable', name: 'Enterable Interiors' },
+  gtadb_hotels: { key: 'gtadb_hotels', name: 'Hotels & Resorts' },
+  gtadb_food_leisure: {
+    key: 'gtadb_food_leisure',
+    name: 'Dining, Bars & Leisure',
+  },
+  gtadb_retail: { key: 'gtadb_retail', name: 'Retail & Shops' },
+  gtadb_transport: {
+    key: 'gtadb_transport',
+    name: 'Transit & Infrastructure',
+  },
+  gtadb_nature_landmarks: {
+    key: 'gtadb_nature_landmarks',
+    name: 'Landmarks, Parks & Civic',
+  },
+  gtadb_other: { key: 'gtadb_other', name: 'Other Named Places' },
+};
+
+function classifyGtadbTags(tags: string[]): { key: string; name: string } {
+  const tagSet = new Set(tags);
+  if (tagSet.has('enterable')) return GTADB_CATEGORY_DEFS.gtadb_enterable;
+  if (tagSet.has('hotel')) return GTADB_CATEGORY_DEFS.gtadb_hotels;
+  if (
+    tagSet.has('restaurant') ||
+    tagSet.has('#food') ||
+    tagSet.has('leisure') ||
+    tagSet.has('events')
+  ) {
+    return GTADB_CATEGORY_DEFS.gtadb_food_leisure;
+  }
+  if (
+    tagSet.has('retail') ||
+    tagSet.has('#clothes') ||
+    tagSet.has('#supermarket') ||
+    tagSet.has('#gas')
+  ) {
+    return GTADB_CATEGORY_DEFS.gtadb_retail;
+  }
+  if (
+    tagSet.has('transportation') ||
+    tagSet.has('#bus') ||
+    tagSet.has('utilities') ||
+    tagSet.has('industrial')
+  ) {
+    return GTADB_CATEGORY_DEFS.gtadb_transport;
+  }
+  if (
+    tagSet.has('landmark') ||
+    tagSet.has('natural') ||
+    tagSet.has('government') ||
+    tagSet.has('public')
+  ) {
+    return GTADB_CATEGORY_DEFS.gtadb_nature_landmarks;
+  }
+  return GTADB_CATEGORY_DEFS.gtadb_other;
+}
+
+export async function loadDeferredGtadbLandmarks(
+  existing: LoadedMapData
+): Promise<LoadedMapData> {
+  if (existing.gtadbLandmarksLoaded) return existing;
+
+  const rawLandmarks = await fetchJson<Record<string, unknown>>(GTADB_LANDMARKS_URL);
+  const categoriesByKey = new Map(existing.categoriesByKey);
+  const markersById = new Map(existing.markersById);
+  const groupKey = 'gtadb_landmarks';
+  const groupName = 'GTADB Landmarks (CC BY 4.0)';
+
+  for (const [landmarkId, rawTuple] of Object.entries(rawLandmarks)) {
+    if (!Array.isArray(rawTuple)) continue;
+    const [fullName, coords, photoDims, realWorld, , , rawTags] = rawTuple as [
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+    ];
+    if (typeof fullName !== 'string') continue;
+    const trimmedName = fullName.trim();
+    if (!trimmedName || trimmedName.startsWith('?')) continue;
+
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const [x, y] = coords as [unknown, unknown];
+    if (
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
+      continue;
+    }
+
+    const tags = Array.isArray(rawTags)
+      ? rawTags.filter((t): t is string => typeof t === 'string')
+      : [];
+    if (tags.includes('unconfirmed') || tags.includes('demolished')) continue;
+
+    const catDef = classifyGtadbTags(tags);
+    const id = `gtadb::${landmarkId}`;
+    if (markersById.has(id)) continue;
+
+    let cat = categoriesByKey.get(catDef.key);
+    if (!cat) {
+      cat = {
+        key: catDef.key,
+        name: catDef.name,
+        groupKey,
+        groupName,
+        icon: 'landmarks_blip',
+        color: resolveCategoryColor(catDef.key, groupKey),
+        collectible: false,
+        markers: [],
+        isGtadbLandmark: true,
+      };
+      categoriesByKey.set(catDef.key, cat);
+    }
+
+    const commaIdx = trimmedName.indexOf(',');
+    const name = commaIdx >= 0 ? trimmedName.slice(0, commaIdx).trim() : trimmedName;
+    const address = commaIdx >= 0 ? trimmedName.slice(commaIdx + 1).trim() : '';
+    const displayTags = tags.filter(
+      (t) => !t.startsWith('//') && !t.startsWith('#') && !/^l\d+$/i.test(t)
+    );
+    const descParts: string[] = [];
+    if (address) descParts.push(address);
+    if (displayTags.length > 0) {
+      descParts.push(`Tags: ${displayTags.join(', ')}`);
+    }
+
+    const [lng, lat] = gameToLngLat(x, y);
+    const region = assignRegion(x, y);
+    const screenshotUrl =
+      Array.isArray(photoDims) && photoDims.length > 0
+        ? `${GTADB_PHOTO_BASE_URL}${encodeURIComponent(landmarkId)},ig.jpg`
+        : null;
+    const realWorldRef =
+      typeof realWorld === 'string' && realWorld.trim()
+        ? realWorld.trim()
+        : undefined;
+
+    const marker: GameMarker = {
+      id,
+      key: landmarkId,
+      categoryKey: catDef.key,
+      groupKey,
+      name,
+      description: descParts.join(' • '),
+      hint: '',
+      icon: cat.icon,
+      color: cat.color,
+      scale: 0.46875,
+      collectible: false,
+      x,
+      y,
+      z: 0,
+      lng,
+      lat,
+      screenshotUrl,
+      regionId: region.regionId,
+      regionName: region.regionName,
+      zoneId: region.zoneId,
+      zoneName: region.zoneName,
+      uniqueTitle: null,
+      source: 'gtadb',
+      realWorldRef,
+    };
+
+    cat.markers.push(marker);
+    markersById.set(id, marker);
+  }
+
+  return {
+    ...existing,
+    categoriesByKey,
+    categories: Array.from(categoriesByKey.values()).filter(
+      (c) => c.markers.length > 0
+    ),
+    markersById,
+    markers: Array.from(markersById.values()),
+    gtadbLandmarksLoaded: true,
   };
 }

@@ -128,6 +128,18 @@ export const CATEGORY_COLORS: Record<string, string> = {
   native_region_clubs: '#e879f9',
   native_region_gyms: '#38bdf8',
   native_world_atms: '#34d399',
+  kitty_litter_labs: '#22c55e',
+  kirk_effigy: '#fb7185',
+  native_kenton_relics: '#f59e0b',
+
+  // GTADB Landmarks (CC BY 4.0)
+  gtadb_enterable: '#2ee59d',
+  gtadb_hotels: '#ff6bb5',
+  gtadb_food_leisure: '#ffd166',
+  gtadb_retail: '#38bdf8',
+  gtadb_transport: '#94a3b8',
+  gtadb_nature_landmarks: '#a855f7',
+  gtadb_other: '#c084fc',
 };
 
 export const GROUP_COLORS: Record<string, string> = {

@@ -35,7 +35,7 @@ const FEATURE_OVERVIEW = [
   },
   {
     title: 'Interactive Leonida Map',
-    desc: 'Day/Night tiles, 188 core layers, 398 vehicle models, and personal notes.',
+    desc: 'Day/Night tiles, 200+ core layers, 398 vehicle models, and 2,000+ GTADB landmarks.',
     icon: MapIcon,
     color: 'text-[#00d4ff]',
   },
@@ -152,6 +152,27 @@ export function AboutDialog({
                   className="text-[#00d4ff] underline-offset-2 hover:underline"
                 >
                   Jean Ropke&apos;s GTAVIMap
+                </a>
+                .
+              </li>
+              <li>
+                <strong>Leonida Landmarks &amp; Photos:</strong>{' '}
+                <a
+                  href="https://map.gtadb.org"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#00d4ff] underline-offset-2 hover:underline"
+                >
+                  GTA VI Landmarks Data (gtadb.org)
+                </a>
+                , licensed under{' '}
+                <a
+                  href="https://creativecommons.org/licenses/by/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#00d4ff] underline-offset-2 hover:underline"
+                >
+                  CC BY 4.0
                 </a>
                 .
               </li>

@@ -37,6 +37,7 @@ export function createDefaultState(): AppState {
 
   return {
     completedMarkers: {},
+    completedSubItems: {},
     completedVaults: {},
     completedMeditationsPartner: {},
     completedMissions: {},
@@ -62,6 +63,7 @@ export function loadState(): AppState {
     const parsed = JSON.parse(raw) as Partial<AppState>;
     return {
       completedMarkers: parsed.completedMarkers || {},
+      completedSubItems: parsed.completedSubItems || {},
       completedVaults: parsed.completedVaults || {},
       completedMeditationsPartner: parsed.completedMeditationsPartner || {},
       completedMissions: parsed.completedMissions || {},
@@ -105,8 +107,37 @@ export function saveStateImmediate(state: AppState): void {
   }
 }
 
+/**
+ * Returns the primary checklist items for a multi-mission marker (preferring mission items over challenge metadata).
+ */
+export function getMarkerMissionSubItems(marker: GameMarker) {
+  if (!marker.subItems || marker.subItems.length === 0) return [];
+  const missions = marker.subItems.filter((s) => !s.kind || s.kind === 'missions');
+  return missions.length > 0 ? missions : marker.subItems;
+}
+
+/**
+ * Computes how many checklist units (1 for normal markers, up to `missionCount` for multi-mission pins) are completed.
+ */
+export function getMarkerCompletedUnitCount(state: AppState, marker: GameMarker): number {
+  if (marker.missionCount && marker.missionCount > 0) {
+    if (state.completedMarkers[marker.id]) return marker.missionCount;
+    const items = getMarkerMissionSubItems(marker);
+    if (items.length === 0) return 0;
+    const done = items.filter((s) => Boolean(state.completedSubItems[s.key])).length;
+    return Math.min(marker.missionCount, done);
+  }
+  return state.completedMarkers[marker.id] ? 1 : 0;
+}
+
 export function isMarkerCompleted(state: AppState, marker: GameMarker, data?: LoadedMapData | null): boolean {
   if (state.completedMarkers[marker.id]) return true;
+  if (marker.subItems && marker.subItems.length > 0) {
+    const items = getMarkerMissionSubItems(marker);
+    if (items.length > 0 && items.every((s) => Boolean(state.completedSubItems[s.key]))) {
+      return true;
+    }
+  }
   // For reading collectibles, completing any duplicate copy marks that unique title satisfied
   if (marker.uniqueTitle && data) {
     const cat = data.categoriesByKey.get('native_reading_collectibles');
@@ -169,7 +200,9 @@ export function getRequirementLinkedMarkerCompletedCount(
     const cat = data.categoriesByKey.get(catKey);
     if (!cat) continue;
     for (const m of cat.markers) {
-      if (state.completedMarkers[m.id]) count += 1;
+      // Skip non-collectible venue overview pins so Unique Races counts the exact 40 race missions
+      if (req.id === 'unique_races' && !m.collectible && !m.missionCount) continue;
+      count += getMarkerCompletedUnitCount(state, m);
     }
   }
   return count;
@@ -320,6 +353,7 @@ export interface BackupEnvelope {
 
 const KNOWN_STATE_KEYS = [
   'completedMarkers',
+  'completedSubItems',
   'completedVaults',
   'completedMeditationsPartner',
   'completedMissions',
@@ -448,6 +482,7 @@ export function sanitizeAppState(raw: unknown): AppState {
 
   return {
     completedMarkers: sanitizeTrueMap(candidate.completedMarkers),
+    completedSubItems: sanitizeTrueMap(candidate.completedSubItems),
     completedVaults: sanitizeTrueMap(candidate.completedVaults),
     completedMeditationsPartner: sanitizeTrueMap(
       candidate.completedMeditationsPartner
@@ -520,6 +555,10 @@ export function mergeAppStates(current: AppState, incoming: AppState): AppState 
 
   return {
     completedMarkers: { ...current.completedMarkers, ...incoming.completedMarkers },
+    completedSubItems: {
+      ...current.completedSubItems,
+      ...incoming.completedSubItems,
+    },
     completedVaults: { ...current.completedVaults, ...incoming.completedVaults },
     completedMeditationsPartner: {
       ...current.completedMeditationsPartner,

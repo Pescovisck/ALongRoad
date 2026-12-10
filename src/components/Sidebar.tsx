@@ -56,6 +56,7 @@ export function Sidebar({
   onHideAllCategories,
   onRouteVisibleMarkers,
   onLoadVehicleSpawns,
+  onLoadGtadbLandmarks,
   onSelectMarkerFromSearch,
   onToggleSetting,
   onClearCustomStart,
@@ -96,6 +97,7 @@ export function Sidebar({
   onHideAllCategories: () => void;
   onRouteVisibleMarkers: () => void;
   onLoadVehicleSpawns: () => Promise<void> | void;
+  onLoadGtadbLandmarks: () => Promise<void> | void;
   onSelectMarkerFromSearch: (marker: GameMarker) => void;
   onToggleSetting: (
     key: 'hideCompleted' | 'showDistricts' | 'autoAdvanceCamera'
@@ -351,6 +353,7 @@ export function Sidebar({
               onHideAllCategories={onHideAllCategories}
               onRouteVisibleMarkers={onRouteVisibleMarkers}
               onLoadVehicleSpawns={onLoadVehicleSpawns}
+              onLoadGtadbLandmarks={onLoadGtadbLandmarks}
               onSelectMarkerFromSearch={onSelectMarkerFromSearch}
               onToggleSetting={onToggleSetting}
               onFlyToPin={onFlyToPin}
