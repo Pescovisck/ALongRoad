@@ -11,10 +11,26 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '14 Steps',
     categoryKeys: ['native_vice_city_portal'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_vice_city_portal_tower',
+      'native_vice_city_portal_substation_01',
+      'native_vice_city_portal_substation_02',
+      'native_vice_city_portal_substation_03',
+      'native_vice_city_portal_substation_04',
+      'native_vice_city_portal_substation_05',
+      'native_vice_city_portal_substation_06',
+      'native_vice_city_portal_substation_07',
+      'native_vice_city_portal_substation_08',
+      'native_vice_city_portal_substation_09',
+      'native_vice_city_portal_substation_10',
+      'native_vice_city_portal_substation_11',
+      'native_vice_city_portal_substation_12',
+      'native_vice_city_portal_reactor',
+    ],
     summary:
       'Flip the lever upstairs at Badger R&D Tower, then visit all 12 LPL substations in strict sequence (spelling LIFE IS PASSING ME BY) pressing each exact button or lever before entering Reactor 2.',
-    requirementsNote: 'Jason • Enter Reactor 2 between 19:00–06:00',
-    rewardNote: 'Classic Malibu Club portal & Kent Paul cameo',
+    requirementsNote: 'Solo • No Fast Travel • Reactor 2: 19:00–06:00',
+    rewardNote: "Tommy Vercetti's Hawaiian Shirt + Malibu Zombie Bobber",
     icon: 'easter_eggs_blip',
     color: '#c084fc',
   },
@@ -26,6 +42,11 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '3 Steps',
     categoryKeys: ['easter_eggs_ghost_ship'],
     ordered: true,
+    orderedMarkerKeys: [
+      'easter_egg_ghost_ship_lighthouse',
+      'easter_egg_ghost_ship_journal',
+      'easter_egg_ghost_ship_wreck',
+    ],
     summary:
       'Visit St. Lucia Lighthouse after 10 PM, read the journal by the fireplace, dive to the sunken wreck for the Cursed Knife, then return to the top of the lighthouse before dawn with binoculars.',
     requirementsNote: 'After 22:00 + Boat with Scuba Gear',
@@ -37,13 +58,20 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     id: 'secret_presidential_bunkers',
     section: 'ordered_mysteries',
     title: 'Presidential Bunkers',
-    subtitle: 'Memorial → Sharktooth Island → Big Pine Bunker',
+    subtitle: 'Memorial → Little Cuba Apt → Sharktooth Island → Big Pine Bunker',
     badge: '4 Steps',
     categoryKeys: ['native_presidential_bunkers'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_presidential_bunkers_memorial',
+      'native_presidential_bunkers_apartment',
+      'native_presidential_bunkers_sharktooth',
+      'native_presidential_bunkers_big_pine',
+    ],
     summary:
-      'Speak with Jose Bermudez at the memorial, check the Little Cuba apartment recording, unlock Sharktooth Island Bunker (010317), and open Big Pine Bunker via the tree keypad (085355).',
-    requirementsNote: 'Codes: 010317 & 085355',
+      'Speak with Jose Bermudez at the memorial, check the Little Cuba apartment recording, unlock Sharktooth Island Bunker (010317, safe 2975), and open Big Pine Bunker via the tree keypad (085355).',
+    requirementsNote: 'Codes: 010317 (Safe 2975) & 085355',
+    rewardNote: 'Free Tank + Project Rumba Focus Boost',
     icon: 'easter_eggs_blip',
     color: '#facc15',
   },
@@ -51,13 +79,19 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     id: 'secret_ufo_abduction',
     section: 'ordered_mysteries',
     title: 'UFO Abduction Mystery',
-    subtitle: 'Abandoned Car → South Gellhorn → Hamlet Bunker',
+    subtitle: 'Abandoned Car (or S. Gellhorn Alt) → Sleep Dream → Hamlet Bunker',
     badge: '3 Steps',
     categoryKeys: ['native_ufo_abduction'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_ufo_abduction_abandoned_car',
+      'native_ufo_abduction_gellhorn',
+      'ufo_abduction_hamlet_bunker',
+    ],
     summary:
-      'Approach the roadside flashing lights alone at night, follow the trail into the woods, then sleep as the same character and examine Earth in the dream to reveal Hamlet Bunker.',
+      'Approach the flashing lights solo at night (South Gellhorn is an alternate abduction spot). After your first abduction, sleep as the same character and examine Earth in the dream for the Hamlet Bunker code.',
     requirementsNote: 'Nighttime • Solo • Sleep after Step 1',
+    rewardNote: 'Permanent Health, Stamina & Focus boosts',
     icon: 'easter_eggs_blip',
     color: '#22e8cd',
   },
@@ -69,8 +103,14 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '3 Steps',
     categoryKeys: ['grayson_ghost_cat'],
     ordered: true,
+    orderedMarkerKeys: [
+      'grayson_ghost_cat_benson_rentals',
+      'grayson_ghost_cat_ledford',
+      'grayson_mystery_interior',
+    ],
     summary:
       "Spot the black ghost cat near Marlin's Bait Shop and Ledford Motorcycles, unlock Benson Rentals for the Zombie Deer tattoo magazine, then follow the cat to the Pet Cemetery.",
+    requirementsNote: 'Nighttime (after 21:00)',
     rewardNote: 'Unlocks Zombie Deer Tattoo Magazine',
     icon: 'easter_eggs_blip',
     color: '#fb7185',
@@ -83,6 +123,10 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '2 Steps',
     categoryKeys: ['easter_eggs_circles_of_hell'],
     ordered: true,
+    orderedMarkerKeys: [
+      'easter_egg_hellhouse',
+      'easter_egg_circles_of_hell_camp',
+    ],
     summary:
       'Visit the garage at night from Chapter 2 onward, speak with Beelzebub and Dave, ride with them to the campsite, focus on the bonfire, and check beside the carved throne.',
     requirementsNote: 'Nighttime • Chapter 2+',
@@ -97,8 +141,14 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '2 Steps',
     categoryKeys: ['native_crab_research_station'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_crab_research_station_laboratory',
+      'native_crab_research_station_boathouse',
+    ],
     summary:
-      'Restore power behind the Pelican Valley research station, inspect the lab computer & safe for the boathouse code, then open the boathouse next door.',
+      'Restore power behind the Pelican Valley research station, log into the PC (CLEAVES), crack the safe (0072), and open the nearby boathouse (0212).',
+    requirementsNote: 'PC: CLEAVES • Safe: 0072 • Boathouse: 0212',
+    rewardNote: 'Crabshack VF5 SMG + $10k+ Marked Bills',
     icon: 'easter_eggs_blip',
     color: '#fb923c',
   },
@@ -110,6 +160,11 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '3 Steps',
     categoryKeys: ['native_skunk_ape_mystery'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_skunk_ape_mystery_cottonmouth',
+      'native_skunk_ape_mystery_skeeters',
+      'easter_egg_skunk_ape_camper',
+    ],
     summary:
       "Investigate the swamp trail south of Cottonmouth Lake, inspect Kirk's flyer at Skeeter's in Hamlet, and listen to the abandoned camper phone recording in Pelican Valley.",
     icon: 'easter_eggs_blip',
@@ -123,8 +178,13 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '3 Steps',
     categoryKeys: ['native_moreau_mysteries'],
     ordered: true,
+    orderedMarkerKeys: [
+      'native_moreau_mysteries_watchtower',
+      'native_moreau_mysteries_mine',
+      'easter_egg_stone_hills_logbook',
+    ],
     summary:
-      'Inspect the fire lookout cabin above Moreau, explore the bone-filled mine entrance, and unlock the Stone Hills shed below the tower with code 69185.',
+      'Inspect the fire lookout cabin above Moreau, explore the bone-filled mine entrance, and unlock the Stone Hills shed below the tower with code 69185 (read everything before leaving — the shed locks permanently afterward).',
     requirementsNote: 'Shed code: 69185',
     icon: 'easter_eggs_blip',
     color: '#eab308',
@@ -137,6 +197,10 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     badge: '2 Steps',
     categoryKeys: ['easter_eggs_dexter'],
     ordered: true,
+    orderedMarkerKeys: [
+      'easter_egg_dexter_rooftop',
+      'easter_egg_dexter_garage',
+    ],
     summary:
       'Climb the outside stairs of Trinity Apartments for the rooftop toolbox reference, then inspect the Surfside Drive garage with plastic sheeting and tables inside.',
     icon: 'easter_eggs_blip',
@@ -281,3 +345,24 @@ export const SECRET_ROUTES: SecretRouteDef[] = [
     color: '#ff9f1c',
   },
 ];
+
+export function findOrderedSecretByCategory(
+  categoryKey: string
+): SecretRouteDef | undefined {
+  return SECRET_ROUTES.find(
+    (r) => r.ordered && r.categoryKeys.includes(categoryKey)
+  );
+}
+
+export function findOrderedSecretByCategories(
+  categoryKeys: string[]
+): SecretRouteDef | undefined {
+  if (categoryKeys.length === 0) return undefined;
+  const inputSet = new Set(categoryKeys);
+  return SECRET_ROUTES.find(
+    (r) =>
+      r.ordered &&
+      r.categoryKeys.length === inputSet.size &&
+      r.categoryKeys.every((k) => inputSet.has(k))
+  );
+}

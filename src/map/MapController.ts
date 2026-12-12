@@ -19,6 +19,7 @@ import {
   renderTintedIconCanvas,
 } from '../lib/iconTint';
 import { CHECKLIST_REQUIREMENTS } from '../data/checklistData';
+import { findOrderedSecretByCategory } from '../data/secretsRoutesData';
 import {
   computeProgress,
   getMarkerMissionSubItems,
@@ -852,6 +853,7 @@ export class MapController {
     const done = isMarkerCompleted(this.lastState, marker, this.lastData);
     const isBigBank = marker.categoryKey === 'big_banks';
     const isMeditation = marker.categoryKey === 'native_meditations';
+    const isOrderedSecret = Boolean(findOrderedSecretByCategory(marker.categoryKey));
     const vaultDone = Boolean(this.lastState.completedVaults[marker.id]);
     const partnerDone = Boolean(this.lastState.completedMeditationsPartner[marker.id]);
     const subItems = getMarkerMissionSubItems(marker);
@@ -961,7 +963,11 @@ export class MapController {
                </button>`
             : ''
         }
-        <button type="button" class="popup-btn-start-here">🧭 Start Route From Here</button>
+        <button type="button" class="popup-btn-start-here">${
+          isOrderedSecret
+            ? '🧭 Start Ordered Guide Here'
+            : '🧭 Start Route From Here'
+        }</button>
       </div>
     `;
 
