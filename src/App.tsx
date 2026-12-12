@@ -15,7 +15,11 @@ import {
   CHECKLIST_REQUIREMENTS_MAP,
   STORY_MISSIONS,
 } from './data/checklistData';
-import { SECRET_ROUTES } from './data/secretsRoutesData';
+import {
+  findOrderedSecretByCategories,
+  findOrderedSecretByCategory,
+  SECRET_ROUTES,
+} from './data/secretsRoutesData';
 import {
   loadCoreMapData,
   loadDeferredGtadbLandmarks,
@@ -407,6 +411,23 @@ export function App() {
     onStartRouteFromMarker: (marker) => {
       const data = mapDataRef.current;
       if (!data) return;
+
+      const orderedSecret = findOrderedSecretByCategory(marker.categoryKey);
+      if (orderedSecret) {
+        const route = buildOrderedRoute(
+          orderedSecret.categoryKeys,
+          orderedSecret.title,
+          orderedSecret.subtitle,
+          data,
+          stateRef.current,
+          orderedSecret.orderedMarkerKeys,
+          marker.id
+        );
+        activateRoute(route);
+        toast.info('Opened strict ordered guide (sequence preserved).');
+        return;
+      }
+
       const nextCustomStart = {
         x: marker.x,
         y: marker.y,
@@ -421,7 +442,7 @@ export function App() {
 
       const start = { x: marker.x, y: marker.y, label: marker.name };
       const curRoute = activeRouteRef.current;
-      if (curRoute && curRoute.requirementIds.length > 0) {
+      if (curRoute && !curRoute.ordered && curRoute.requirementIds.length > 0) {
         const rebuilt = buildRequirementRoute(
           curRoute.requirementIds,
           curRoute.title,
@@ -690,7 +711,8 @@ export function App() {
             def.title,
             def.subtitle,
             mapData,
-            state
+            state,
+            def.orderedMarkerKeys
           )
         : buildCategoryRoute(
             def.categoryKeys,
@@ -1009,6 +1031,11 @@ export function App() {
             toast.info('Toggle at least 1 category on first!');
             return;
           }
+          const orderedSecret = findOrderedSecretByCategories(keys);
+          if (orderedSecret) {
+            handleStartSecretRoute(orderedSecret);
+            return;
+          }
           const route = buildCategoryRoute(
             keys,
             'Custom Visible Markers Route',
@@ -1110,7 +1137,7 @@ export function App() {
         }}
         onStartSampleSecret={() => {
           const portal =
-            SECRET_ROUTES.find((r) => r.id === 'vice_city_portal') ||
+            SECRET_ROUTES.find((r) => r.id === 'secret_vice_city_portal') ||
             SECRET_ROUTES[0];
           if (portal) handleStartSecretRoute(portal);
         }}

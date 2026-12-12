@@ -152,6 +152,7 @@ export interface SecretRouteDef {
   badge: string;
   categoryKeys: string[];
   ordered: boolean;
+  orderedMarkerKeys?: string[];
   summary: string;
   requirementsNote?: string;
   rewardNote?: string;

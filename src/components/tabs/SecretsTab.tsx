@@ -206,6 +206,10 @@ export function SecretsTab({
   const tourRoutes = SECRET_ROUTES.filter(
     (r) => r.section === 'easter_egg_tour'
   );
+  const tourTotal = tourRoutes.reduce(
+    (sum, r) => sum + getCounts(r).total,
+    0
+  );
   const bonusRoutes = SECRET_ROUTES.filter(
     (r) => r.section === 'bonus_collectibles'
   );
@@ -241,7 +245,7 @@ export function SecretsTab({
           {renderSectionHeader(
             'easter_egg_tour',
             'Standalone Easter Eggs Tour',
-            '25 locations'
+            `${tourTotal || 29} locations`
           )}
           {expandedSections.easter_egg_tour && (
             <div className="space-y-2">{tourRoutes.map(renderCard)}</div>

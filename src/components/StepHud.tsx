@@ -31,8 +31,15 @@ function cleanMarkup(text: string): string {
   return text.replace(/\[\[([^\]]+)\]\]/g, '$1');
 }
 
-function stripLeadingNumber(name: string): string {
-  return name.replace(/^\d+\.\s+/, '');
+function formatStopLabel(stopNum: number, rawName: string): string {
+  const match = rawName.match(/^0?(\d+)\.\s+(.+)$/);
+  if (!match) return `${stopNum}. ${rawName}`;
+  const embeddedNum = Number(match[1]);
+  const cleanName = match[2];
+  if (embeddedNum === stopNum) {
+    return `${stopNum}. ${cleanName}`;
+  }
+  return `${stopNum}. ${cleanName} (#${match[1]})`;
 }
 
 export function StepHud({
@@ -118,10 +125,12 @@ export function StepHud({
     }
   }
 
-  const upcomingStops = route.stops.slice(
-    route.currentIndex,
-    Math.min(route.stops.length, route.currentIndex + 12)
-  );
+  const upcomingStops = route.ordered
+    ? route.stops
+    : route.stops.slice(
+        route.currentIndex,
+        Math.min(route.stops.length, route.currentIndex + 12)
+      );
 
   const cleanDesc = m.description ? cleanMarkup(m.description) : '';
   const cleanHint = m.hint ? cleanMarkup(m.hint) : '';
@@ -277,7 +286,7 @@ export function StepHud({
               </div>
 
               <h4 className="mb-0.5 text-[14.5px] font-bold text-[#f3effa]">
-                {route.currentIndex + 1}. {stripLeadingNumber(m.name)}
+                {formatStopLabel(route.currentIndex + 1, m.name)}
               </h4>
 
               <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#2ee59d]">
@@ -314,7 +323,7 @@ export function StepHud({
                 onClick={() =>
                   onOpenScreenshot(
                     m.screenshotUrl!,
-                    stripLeadingNumber(m.name)
+                    formatStopLabel(route.currentIndex + 1, m.name)
                   )
                 }
                 title="Enlarge location image"
@@ -381,7 +390,7 @@ export function StepHud({
                       }`}
                     >
                       <span className="truncate">
-                        {s.index + 1}. {stripLeadingNumber(s.marker.name)}
+                        {formatStopLabel(s.index + 1, s.marker.name)}
                       </span>
                       <span className="shrink-0 text-[11px] text-[#a89bc0]">
                         {s.marker.regionName}

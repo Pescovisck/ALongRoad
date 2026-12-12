@@ -496,7 +496,9 @@ export function buildOrderedRoute(
   title: string,
   subtitle: string,
   data: LoadedMapData,
-  state: AppState
+  state: AppState,
+  orderedMarkerKeys?: string[],
+  startMarkerId?: string
 ): ActiveRoute | null {
   const seen = new Set<string>();
   const orderedMarkers: GameMarker[] = [];
@@ -514,12 +516,25 @@ export function buildOrderedRoute(
 
   if (orderedMarkers.length === 0) return null;
 
+  if (orderedMarkerKeys && orderedMarkerKeys.length > 0) {
+    const keyOrder = new Map(orderedMarkerKeys.map((k, idx) => [k, idx]));
+    orderedMarkers.sort(
+      (a, b) =>
+        (keyOrder.get(a.key) ?? Number.MAX_SAFE_INTEGER) -
+        (keyOrder.get(b.key) ?? Number.MAX_SAFE_INTEGER)
+    );
+  }
+
   const stops: RouteStop[] = [];
   let cumulativeDistance = 0;
   let firstIncompleteIndex = -1;
+  let explicitStartIndex = -1;
 
   for (let i = 0; i < orderedMarkers.length; i++) {
     const m = orderedMarkers[i];
+    if (startMarkerId && m.id === startMarkerId) {
+      explicitStartIndex = i;
+    }
     if (firstIncompleteIndex === -1 && !isMarkerCompleted(state, m, data)) {
       firstIncompleteIndex = i;
     }
@@ -537,12 +552,19 @@ export function buildOrderedRoute(
     });
   }
 
+  const initialIndex =
+    explicitStartIndex !== -1
+      ? explicitStartIndex
+      : firstIncompleteIndex === -1
+        ? 0
+        : firstIncompleteIndex;
+
   return {
     id: `ordered_${categoryKeys.join('_')}`,
     title,
     subtitle,
     stops,
-    currentIndex: firstIncompleteIndex === -1 ? 0 : firstIncompleteIndex,
+    currentIndex: initialIndex,
     totalDistance: cumulativeDistance,
     startPoint: null,
     requirementIds: [],
