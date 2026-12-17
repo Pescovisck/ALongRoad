@@ -20,9 +20,11 @@ import type {
   GuideStepDef,
   LoadedMapData,
   ProgressSnapshot,
+  TravelMode,
   ZoneId,
 } from '../../types';
 import { CardActionBar } from '../CardActionBar';
+import { TravelModeSelector } from '../TravelModeSelector';
 import { getBorderBeamGradient } from '../magic/BorderBeam';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -55,6 +57,7 @@ export function RouteTab({
   onStartRegionalSweep,
   onStartSampleSecret,
   onClearCustomStart,
+  onChangeTravelMode,
   onJumpToChecklist,
 }: {
   state: AppState;
@@ -69,6 +72,7 @@ export function RouteTab({
   onStartRegionalSweep: (zoneId: ZoneId) => void;
   onStartSampleSecret: () => void;
   onClearCustomStart: () => void;
+  onChangeTravelMode: (mode: TravelMode) => void;
   onJumpToChecklist: () => void;
 }) {
   const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>({
@@ -172,6 +176,24 @@ export function RouteTab({
               </button>
             )}
           </div>
+        </div>
+
+        <div
+          id="route-vehicle-bar"
+          className="space-y-1.5 rounded-lg border border-[#36284c] bg-[#1c142a] p-2"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-[#f3effa]">Vehicle Routing</span>
+            <span className="truncate text-[#a89bc0]">
+              Auto picks Car / Boat / Heli per route
+            </span>
+          </div>
+          <TravelModeSelector
+            mode={state.settings.travelMode}
+            resolvedVehicle={activeRoute?.resolvedVehicle}
+            onChange={onChangeTravelMode}
+            idPrefix="travel-mode"
+          />
         </div>
 
         {snap.totalPercent === 0 && !tryBannerDismissed && (

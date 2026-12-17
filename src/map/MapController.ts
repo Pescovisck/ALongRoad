@@ -430,12 +430,16 @@ export class MapController {
       },
     });
 
-    // Active route line casing
+    // Active route line casing (covers all multi-modal segment kinds)
     this.map.addLayer({
       id: 'route-line-casing',
       type: 'line',
       source: 'route-lines-source',
-      filter: ['==', ['get', 'kind'], 'remaining'],
+      filter: [
+        'in',
+        ['get', 'kind'],
+        ['literal', ['road', 'offroad', 'water_boat', 'water_crossing', 'air']],
+      ],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': '#120a1c',
@@ -444,31 +448,90 @@ export class MapController {
       },
     });
 
-    // Active route line
+    // Immediate next leg gold halo underneath colored multi-modal segment strokes
     this.map.addLayer({
-      id: 'route-line-active',
+      id: 'route-line-next-glow',
       type: 'line',
       source: 'route-lines-source',
-      filter: ['==', ['get', 'kind'], 'remaining'],
+      filter: ['==', ['get', 'kind'], 'next_glow'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#ffe66d',
+        'line-width': 8,
+        'line-opacity': 0.9,
+      },
+    });
+
+    // Road / bridge segments (solid neon pink)
+    this.map.addLayer({
+      id: 'route-line-road',
+      type: 'line',
+      source: 'route-lines-source',
+      filter: ['==', ['get', 'kind'], 'road'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': '#ff4fa3',
-        'line-width': 3.2,
+        'line-width': 3.4,
         'line-opacity': 0.95,
       },
     });
 
-    // Next immediate leg highlight
+    // Off-road / on-foot segments (dashed warm amber)
     this.map.addLayer({
-      id: 'route-line-next',
+      id: 'route-line-offroad',
       type: 'line',
       source: 'route-lines-source',
-      filter: ['==', ['get', 'kind'], 'next'],
+      filter: ['==', ['get', 'kind'], 'offroad'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#ffe66d',
-        'line-width': 4,
-        'line-opacity': 1,
+        'line-color': '#f59e0b',
+        'line-width': 3.2,
+        'line-opacity': 0.95,
+        'line-dasharray': [2, 1.6],
+      },
+    });
+
+    // Boat primary water navigation (solid electric cyan)
+    this.map.addLayer({
+      id: 'route-line-water-boat',
+      type: 'line',
+      source: 'route-lines-source',
+      filter: ['==', ['get', 'kind'], 'water_boat'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#00d4ff',
+        'line-width': 3.4,
+        'line-opacity': 0.95,
+      },
+    });
+
+    // Car-mode water crossing / boat transfer (dashed electric cyan)
+    this.map.addLayer({
+      id: 'route-line-water-crossing',
+      type: 'line',
+      source: 'route-lines-source',
+      filter: ['==', ['get', 'kind'], 'water_crossing'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#00d4ff',
+        'line-width': 3.4,
+        'line-opacity': 0.95,
+        'line-dasharray': [2.4, 1.8],
+      },
+    });
+
+    // Helicopter / aerial direct flight (dashed neon violet)
+    this.map.addLayer({
+      id: 'route-line-air',
+      type: 'line',
+      source: 'route-lines-source',
+      filter: ['==', ['get', 'kind'], 'air'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#c084fc',
+        'line-width': 3.0,
+        'line-opacity': 0.95,
+        'line-dasharray': [3.2, 2.2],
       },
     });
 
@@ -664,12 +727,79 @@ export class MapController {
     const stopFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];
 
     if (route && route.stops.length > 0) {
-      // Completed legs
-      if (route.currentIndex > 0) {
+      const appendSeg = (
+        acc: [number, number][],
+        pts: [number, number][]
+      ) => {
+        for (const p of pts) {
+          const last = acc[acc.length - 1];
+          if (!last || last[0] !== p[0] || last[1] !== p[1]) {
+            acc.push(p);
+          }
+        }
+      };
+
+      const legCoords = (
+        prevMarker: GameMarker,
+        toStop: ActiveRoute['stops'][number]
+      ): [number, number][] => {
+        if (toStop.legPath && toStop.legPath.length >= 2) {
+          return toStop.legPath;
+        }
+        return [
+          [prevMarker.lng, prevMarker.lat],
+          [toStop.marker.lng, toStop.marker.lat],
+        ];
+      };
+
+      const toLineKind = (mode: 'road' | 'offroad' | 'water' | 'air'): string => {
+        if (mode === 'road') return 'road';
+        if (mode === 'offroad') return 'offroad';
+        if (mode === 'water') {
+          return route.resolvedVehicle === 'boat' ? 'water_boat' : 'water_crossing';
+        }
+        return 'air';
+      };
+
+      const defaultFallbackMode = (): 'road' | 'water' | 'air' =>
+        route.resolvedVehicle === 'heli'
+          ? 'air'
+          : route.resolvedVehicle === 'boat'
+            ? 'water'
+            : 'road';
+
+      const emitLegSegments = (
+        prevMarker: GameMarker,
+        toStop: ActiveRoute['stops'][number]
+      ) => {
+        const segs =
+          toStop.legSegments && toStop.legSegments.length > 0
+            ? toStop.legSegments
+            : [
+                {
+                  mode: defaultFallbackMode(),
+                  coordinates: legCoords(prevMarker, toStop),
+                },
+              ];
+        for (const seg of segs) {
+          if (seg.coordinates.length < 2) continue;
+          lineFeatures.push({
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: seg.coordinates },
+            properties: { kind: toLineKind(seg.mode) },
+          });
+        }
+      };
+
+      // Completed legs (strictly prior to current active leg)
+      if (route.currentIndex > 1) {
         const doneCoords: [number, number][] = [];
-        for (let i = 0; i <= Math.min(route.currentIndex, route.stops.length - 1); i++) {
-          const m = route.stops[i].marker;
-          doneCoords.push([m.lng, m.lat]);
+        const maxDone = Math.min(route.currentIndex - 1, route.stops.length - 1);
+        for (let i = 1; i <= maxDone; i++) {
+          appendSeg(
+            doneCoords,
+            legCoords(route.stops[i - 1].marker, route.stops[i])
+          );
         }
         if (doneCoords.length >= 2) {
           lineFeatures.push({
@@ -680,48 +810,35 @@ export class MapController {
         }
       }
 
-      // Remaining legs
-      const remCoords: [number, number][] = [];
-      for (let i = Math.max(0, route.currentIndex); i < route.stops.length; i++) {
-        const m = route.stops[i].marker;
-        remCoords.push([m.lng, m.lat]);
-      }
-      if (remCoords.length >= 2) {
-        lineFeatures.push({
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: remCoords },
-          properties: { kind: 'remaining' },
-        });
+      // Active & remaining multi-modal legs
+      const startActiveIdx = Math.max(1, route.currentIndex);
+      for (let i = startActiveIdx; i < route.stops.length; i++) {
+        emitLegSegments(route.stops[i - 1].marker, route.stops[i]);
       }
 
-      // Highlight immediate next leg from previous stop (or custom start) to current stop
+      // Highlight immediate next leg with gold halo underneath colored segments
       if (route.currentIndex < route.stops.length) {
-        const curr = route.stops[route.currentIndex].marker;
+        const currStop = route.stops[route.currentIndex];
+        const curr = currStop.marker;
         if (route.currentIndex > 0) {
           const prev = route.stops[route.currentIndex - 1].marker;
           lineFeatures.push({
             type: 'Feature',
             geometry: {
               type: 'LineString',
-              coordinates: [
-                [prev.lng, prev.lat],
-                [curr.lng, curr.lat],
-              ],
+              coordinates: legCoords(prev, currStop),
             },
-            properties: { kind: 'next' },
+            properties: { kind: 'next_glow' },
           });
         } else if (route.currentIndex + 1 < route.stops.length) {
-          const next = route.stops[route.currentIndex + 1].marker;
+          const nextStop = route.stops[route.currentIndex + 1];
           lineFeatures.push({
             type: 'Feature',
             geometry: {
               type: 'LineString',
-              coordinates: [
-                [curr.lng, curr.lat],
-                [next.lng, next.lat],
-              ],
+              coordinates: legCoords(curr, nextStop),
             },
-            properties: { kind: 'next' },
+            properties: { kind: 'next_glow' },
           });
         }
       }

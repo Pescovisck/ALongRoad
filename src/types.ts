@@ -4,6 +4,17 @@ export type SidebarTab = 'route' | 'checklist' | 'secrets' | 'explore';
 
 export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kalaga';
 
+export type TravelMode = 'auto' | 'car' | 'heli' | 'boat';
+
+export type ResolvedVehicle = 'car' | 'heli' | 'boat';
+
+export type LegSegmentMode = 'road' | 'offroad' | 'water' | 'air';
+
+export interface RouteLegSegment {
+  mode: LegSegmentMode;
+  coordinates: [number, number][];
+}
+
 export type ChecklistSectionId = 'story' | 'tasks' | 'exploration' | 'discovery';
 
 export interface MarkerSubItem {
@@ -139,6 +150,11 @@ export interface RouteStop {
   marker: GameMarker;
   index: number;
   legDistance: number; // in game units (~meters)
+  legPath?: [number, number][]; // [lng, lat] routed polyline when detoured around water/land
+  legSegments?: RouteLegSegment[]; // multi-modal segments (road, offroad, water, air)
+  legRequiresWaterCrossing?: boolean; // true in car mode if best path had to cross open water
+  legHasOffroad?: boolean; // true if leg includes a significant off-road / foot stretch
+  legDetourRatio?: number; // routedDistance / straightDistance
   cumulativeDistance: number;
   bearingFromPrev: string;
   linkedReqId: string | null;
@@ -170,6 +186,8 @@ export interface ActiveRoute {
   startPoint: { x: number; y: number; label: string } | null;
   requirementIds: string[];
   ordered?: boolean;
+  travelMode?: TravelMode;
+  resolvedVehicle?: ResolvedVehicle;
   sourceMeta?:
     | { kind: 'regional_sweep'; zoneId: ZoneId }
     | { kind: 'requirement'; requirementIds: string[] }
@@ -193,6 +211,7 @@ export interface AppSettings {
   showDistricts: boolean;
   autoAdvanceCamera: boolean;
   customStart: { x: number; y: number; lng: number; lat: number } | null;
+  travelMode: TravelMode;
 }
 
 export interface AppState {
