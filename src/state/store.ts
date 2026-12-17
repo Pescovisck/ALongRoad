@@ -14,7 +14,14 @@ import type {
   LoadedMapData,
   ProgressSnapshot,
   RequirementProgress,
+  TravelMode,
 } from '../types';
+
+function sanitizeTravelMode(raw: unknown): TravelMode {
+  return raw === 'car' || raw === 'heli' || raw === 'boat' || raw === 'auto'
+    ? raw
+    : 'auto';
+}
 
 const STORAGE_KEY = 'gtavi_100_guide_v1';
 
@@ -51,6 +58,7 @@ export function createDefaultState(): AppState {
       showDistricts: true,
       autoAdvanceCamera: true,
       customStart: null,
+      travelMode: 'auto',
     },
   };
 }
@@ -74,6 +82,7 @@ export function loadState(): AppState {
       settings: {
         ...def.settings,
         ...(parsed.settings || {}),
+        travelMode: sanitizeTravelMode(parsed.settings?.travelMode),
       },
     };
   } catch {
@@ -507,6 +516,7 @@ export function sanitizeAppState(raw: unknown): AppState {
           ? rawSettings.autoAdvanceCamera
           : def.settings.autoAdvanceCamera,
       customStart,
+      travelMode: sanitizeTravelMode(rawSettings.travelMode),
     },
   };
 }

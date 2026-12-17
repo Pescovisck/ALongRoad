@@ -1,6 +1,7 @@
 import {
   compassBearing,
   gameDistance,
+  gameToLngLat,
   SWEEP_ZONES,
 } from '../config/mapConfig';
 import {
@@ -18,9 +19,18 @@ import type {
   AppState,
   GameMarker,
   LoadedMapData,
+  ResolvedVehicle,
+  RouteLegSegment,
   RouteStop,
+  TravelMode,
   ZoneId,
 } from '../types';
+import {
+  buildTravelCostMatrix,
+  computeLegRoute,
+  getPointDrivableComponent,
+  resolveTravelVehicle,
+} from './terrainRouter';
 
 export interface Point2D {
   x: number;
@@ -238,88 +248,119 @@ export function getOptimalMarkersForRequirement(
 export function optimizeTSP(
   markers: GameMarker[],
   startPoint?: Point2D | null,
-  reqLookup?: Map<string, string>
+  reqLookup?: Map<string, string>,
+  vehicle: ResolvedVehicle = 'heli'
 ): { stops: RouteStop[]; totalDistance: number } {
-  if (markers.length === 0) {
+  const mCount = markers.length;
+  if (mCount === 0) {
     return { stops: [], totalDistance: 0 };
   }
 
-  const remaining = [...markers];
-  const order: GameMarker[] = [];
+  const pts: Array<{ x: number; y: number }> = markers.map((m) => ({
+    x: m.x,
+    y: m.y,
+  }));
+  const startPtIdx = startPoint ? pts.length : -1;
+  if (startPoint) {
+    pts.push({ x: startPoint.x, y: startPoint.y });
+  }
+  const nPts = pts.length;
+  const costMatrix = buildTravelCostMatrix(pts, vehicle);
+
+  const pairCost = (aIdx: number, bIdx: number): number => {
+    if (costMatrix) return costMatrix[aIdx * nPts + bIdx];
+    return gameDistance(pts[aIdx].x, pts[aIdx].y, pts[bIdx].x, pts[bIdx].y);
+  };
+
+  const remainingIndices: number[] = [];
+  for (let i = 0; i < mCount; i++) remainingIndices.push(i);
+  const orderIndices: number[] = [];
 
   // Choose initial marker
-  let startIdx = 0;
+  let startPos = 0;
   if (startPoint) {
     let bestD = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = gameDistance(
-        startPoint.x,
-        startPoint.y,
-        remaining[i].x,
-        remaining[i].y
-      );
+    for (let i = 0; i < remainingIndices.length; i++) {
+      const d = pairCost(startPtIdx, remainingIndices[i]);
       if (d < bestD) {
         bestD = d;
-        startIdx = i;
+        startPos = i;
       }
     }
   } else {
-    // Pick westernmost/southernmost edge marker as natural start
+    // Pick westernmost/southernmost edge marker (restricted to main landmass component in Car mode)
+    let targetComp = -1;
+    if (vehicle === 'car') {
+      let bestCompSize = 0;
+      for (let i = 0; i < remainingIndices.length; i++) {
+        const m = markers[remainingIndices[i]];
+        const info = getPointDrivableComponent(m.x, m.y);
+        if (info.comp !== -1 && info.size > bestCompSize) {
+          bestCompSize = info.size;
+          targetComp = info.comp;
+        }
+      }
+    }
+
     let bestScore = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const score = remaining[i].x + remaining[i].y * 0.5;
+    for (let i = 0; i < remainingIndices.length; i++) {
+      const m = markers[remainingIndices[i]];
+      if (targetComp !== -1) {
+        const info = getPointDrivableComponent(m.x, m.y);
+        if (info.comp !== targetComp) continue;
+      }
+      const score = m.x + m.y * 0.5;
       if (score < bestScore) {
         bestScore = score;
-        startIdx = i;
+        startPos = i;
       }
     }
   }
 
-  let current = remaining.splice(startIdx, 1)[0];
-  order.push(current);
+  let currentIdx = remainingIndices.splice(startPos, 1)[0];
+  orderIndices.push(currentIdx);
 
-  // Nearest-Neighbor construction
-  while (remaining.length > 0) {
-    let bestIdx = 0;
+  // Nearest-Neighbor construction using terrain-weighted vehicle costs
+  while (remainingIndices.length > 0) {
+    let bestPos = 0;
     let bestD = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = gameDistance(current.x, current.y, remaining[i].x, remaining[i].y);
+    for (let i = 0; i < remainingIndices.length; i++) {
+      const d = pairCost(currentIdx, remainingIndices[i]);
       if (d < bestD) {
         bestD = d;
-        bestIdx = i;
+        bestPos = i;
       }
     }
-    current = remaining.splice(bestIdx, 1)[0];
-    order.push(current);
+    currentIdx = remainingIndices.splice(bestPos, 1)[0];
+    orderIndices.push(currentIdx);
   }
 
-  // Bounded 2-Opt refinement to remove route crossings
-  const n = order.length;
+  // Bounded 2-Opt refinement to remove route crossings & water zig-zags
+  const n = orderIndices.length;
   if (n >= 4 && n <= 800) {
     const startTime = performance.now();
     let improved = true;
     let iter = 0;
-    while (improved && iter < 150 && performance.now() - startTime < 30) {
+    while (improved && iter < 150 && performance.now() - startTime < 45) {
       improved = false;
       iter += 1;
       for (let i = 0; i < n - 3; i++) {
-        const a = order[i];
-        const b = order[i + 1];
-        const dAB = gameDistance(a.x, a.y, b.x, b.y);
+        const a = orderIndices[i];
+        const b = orderIndices[i + 1];
+        const dAB = pairCost(a, b);
         for (let k = i + 2; k < n - 1; k++) {
-          const c = order[k];
-          const d = order[k + 1];
-          const curDist = dAB + gameDistance(c.x, c.y, d.x, d.y);
-          const swapDist =
-            gameDistance(a.x, a.y, c.x, c.y) + gameDistance(b.x, b.y, d.x, d.y);
+          const c = orderIndices[k];
+          const d = orderIndices[k + 1];
+          const curDist = dAB + pairCost(c, d);
+          const swapDist = pairCost(a, c) + pairCost(b, d);
           if (swapDist + 1e-3 < curDist) {
             // Reverse segment [i+1 .. k]
             let l = i + 1;
             let r = k;
             while (l < r) {
-              const tmp = order[l];
-              order[l] = order[r];
-              order[r] = tmp;
+              const tmp = orderIndices[l];
+              orderIndices[l] = orderIndices[r];
+              orderIndices[r] = tmp;
               l += 1;
               r -= 1;
             }
@@ -332,22 +373,68 @@ export function optimizeTSP(
     }
   }
 
-  // Build RouteStop array
+  const startLngLat = startPoint
+    ? gameToLngLat(startPoint.x, startPoint.y)
+    : null;
+
+  // Build RouteStop array with actual routed leg paths & water crossing flags
   const stops: RouteStop[] = [];
   let cumulativeDistance = 0;
-  for (let i = 0; i < order.length; i++) {
-    const m = order[i];
-    const prevX = i === 0 ? (startPoint?.x ?? m.x) : order[i - 1].x;
-    const prevY = i === 0 ? (startPoint?.y ?? m.y) : order[i - 1].y;
-    const legDistance = i === 0 && !startPoint ? 0 : gameDistance(prevX, prevY, m.x, m.y);
+  for (let i = 0; i < orderIndices.length; i++) {
+    const m = markers[orderIndices[i]];
+    const prev = i > 0 ? markers[orderIndices[i - 1]] : null;
+
+    let legDistance = 0;
+    let legPath: [number, number][] | undefined;
+    let legSegments: RouteLegSegment[] | undefined;
+    let legRequiresWaterCrossing = false;
+    let legHasOffroad = false;
+    let legDetourRatio = 1;
+
+    if (prev) {
+      const leg = computeLegRoute(prev, m, vehicle);
+      legDistance = leg.distance;
+      legPath = leg.path;
+      legSegments = leg.segments.length > 0 ? leg.segments : undefined;
+      legRequiresWaterCrossing = leg.requiresWaterCrossing;
+      legHasOffroad = leg.hasOffroad;
+      legDetourRatio = leg.detourRatio;
+    } else if (startPoint && startLngLat) {
+      const leg = computeLegRoute(
+        {
+          x: startPoint.x,
+          y: startPoint.y,
+          lng: startLngLat[0],
+          lat: startLngLat[1],
+        },
+        m,
+        vehicle
+      );
+      legDistance = leg.distance;
+      legPath = leg.path;
+      legSegments = leg.segments.length > 0 ? leg.segments : undefined;
+      legRequiresWaterCrossing = leg.requiresWaterCrossing;
+      legHasOffroad = leg.hasOffroad;
+      legDetourRatio = leg.detourRatio;
+    }
+
+    const prevX = prev ? prev.x : (startPoint?.x ?? m.x);
+    const prevY = prev ? prev.y : (startPoint?.y ?? m.y);
     cumulativeDistance += legDistance;
+
     stops.push({
       markerId: m.id,
       marker: m,
       index: i,
       legDistance,
+      legPath,
+      legSegments,
+      legRequiresWaterCrossing,
+      legHasOffroad,
+      legDetourRatio,
       cumulativeDistance,
-      bearingFromPrev: i === 0 && !startPoint ? 'Start' : compassBearing(prevX, prevY, m.x, m.y),
+      bearingFromPrev:
+        i === 0 && !startPoint ? 'Start' : compassBearing(prevX, prevY, m.x, m.y),
       linkedReqId: reqLookup?.get(m.id) ?? null,
     });
   }
@@ -361,7 +448,8 @@ export function buildRequirementRoute(
   subtitle: string,
   data: LoadedMapData,
   state: AppState,
-  startPoint?: Point2D | null
+  startPoint?: Point2D | null,
+  travelMode: TravelMode = 'auto'
 ): ActiveRoute | null {
   const seen = new Set<string>();
   const markers: GameMarker[] = [];
@@ -380,7 +468,13 @@ export function buildRequirementRoute(
 
   if (markers.length === 0) return null;
 
-  const { stops, totalDistance } = optimizeTSP(markers, startPoint, reqLookup);
+  const resolvedVehicle = resolveTravelVehicle(travelMode, reqIds, []);
+  const { stops, totalDistance } = optimizeTSP(
+    markers,
+    startPoint,
+    reqLookup,
+    resolvedVehicle
+  );
   return {
     id: `req_${reqIds.join('_')}`,
     title,
@@ -392,6 +486,8 @@ export function buildRequirementRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: reqIds,
+    travelMode,
+    resolvedVehicle,
     sourceMeta: { kind: 'requirement', requirementIds: reqIds },
   };
 }
@@ -403,7 +499,8 @@ export function buildCategoryRoute(
   data: LoadedMapData,
   state: AppState,
   startPoint?: Point2D | null,
-  reqIds: string[] = []
+  reqIds: string[] = [],
+  travelMode: TravelMode = 'auto'
 ): ActiveRoute | null {
   const seen = new Set<string>();
   const markers: GameMarker[] = [];
@@ -420,7 +517,13 @@ export function buildCategoryRoute(
   }
 
   if (markers.length === 0) return null;
-  const { stops, totalDistance } = optimizeTSP(markers, startPoint);
+  const resolvedVehicle = resolveTravelVehicle(travelMode, reqIds, categoryKeys);
+  const { stops, totalDistance } = optimizeTSP(
+    markers,
+    startPoint,
+    undefined,
+    resolvedVehicle
+  );
   return {
     id: `cats_${categoryKeys.slice(0, 3).join('_')}`,
     title,
@@ -432,6 +535,8 @@ export function buildCategoryRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: reqIds,
+    travelMode,
+    resolvedVehicle,
     sourceMeta: { kind: 'categories', categoryKeys, requirementIds: reqIds },
   };
 }
@@ -440,7 +545,8 @@ export function buildRegionalCombinedRoute(
   zoneId: ZoneId,
   data: LoadedMapData,
   state: AppState,
-  startPoint?: Point2D | null
+  startPoint?: Point2D | null,
+  travelMode: TravelMode = 'auto'
 ): ActiveRoute | null {
   const groundReqIds = [
     'collectible_card_sets',
@@ -469,7 +575,13 @@ export function buildRegionalCombinedRoute(
   if (markers.length === 0) return null;
 
   const zoneMeta = SWEEP_ZONES.find((z) => z.id === zoneId);
-  const { stops, totalDistance } = optimizeTSP(markers, startPoint, reqLookup);
+  const resolvedVehicle = resolveTravelVehicle(travelMode, groundReqIds, []);
+  const { stops, totalDistance } = optimizeTSP(
+    markers,
+    startPoint,
+    reqLookup,
+    resolvedVehicle
+  );
 
   return {
     id: `sweep_${zoneId}`,
@@ -482,6 +594,8 @@ export function buildRegionalCombinedRoute(
       ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
       : null,
     requirementIds: groundReqIds,
+    travelMode,
+    resolvedVehicle,
     sourceMeta: { kind: 'regional_sweep', zoneId },
   };
 }
@@ -569,5 +683,7 @@ export function buildOrderedRoute(
     startPoint: null,
     requirementIds: [],
     ordered: true,
+    travelMode: 'auto',
+    resolvedVehicle: 'heli',
   };
 }

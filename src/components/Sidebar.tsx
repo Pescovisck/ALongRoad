@@ -14,6 +14,7 @@ import type {
   LoadedMapData,
   SecretRouteDef,
   SidebarTab,
+  TravelMode,
   ZoneId,
 } from '../types';
 import { AppLogo } from './AppLogo';
@@ -66,6 +67,7 @@ export function Sidebar({
   onStartSampleSecret,
   onStartSecretRoute,
   onFilterSecretRoute,
+  onChangeTravelMode,
 }: {
   state: AppState;
   data: LoadedMapData | null;
@@ -109,6 +111,7 @@ export function Sidebar({
   onStartSampleSecret: () => void;
   onStartSecretRoute: (def: SecretRouteDef) => void;
   onFilterSecretRoute: (def: SecretRouteDef) => void;
+  onChangeTravelMode: (mode: TravelMode) => void;
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const tabScrollTopRef = useRef<Record<SidebarTab, number>>({
@@ -317,6 +320,7 @@ export function Sidebar({
               onStartRegionalSweep={onStartRegionalSweep}
               onStartSampleSecret={onStartSampleSecret}
               onClearCustomStart={onClearCustomStart}
+              onChangeTravelMode={onChangeTravelMode}
               onJumpToChecklist={() => handleTabChange('checklist')}
             />
           )}

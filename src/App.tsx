@@ -53,8 +53,70 @@ import type {
   MapStyleId,
   SecretRouteDef,
   SidebarTab,
+  TravelMode,
   ZoneId,
 } from './types';
+
+function rebuildNonOrderedRoute(
+  curRoute: ActiveRoute,
+  data: LoadedMapData,
+  nextState: AppState,
+  startPt: { x: number; y: number; label?: string } | null
+): ActiveRoute | null {
+  const mode = nextState.settings.travelMode;
+  if (curRoute.sourceMeta?.kind === 'regional_sweep') {
+    return buildRegionalCombinedRoute(
+      curRoute.sourceMeta.zoneId,
+      data,
+      nextState,
+      startPt,
+      mode
+    );
+  }
+  if (curRoute.sourceMeta?.kind === 'categories') {
+    return buildCategoryRoute(
+      curRoute.sourceMeta.categoryKeys,
+      curRoute.title,
+      curRoute.subtitle,
+      data,
+      nextState,
+      startPt,
+      curRoute.sourceMeta.requirementIds ?? curRoute.requirementIds,
+      mode
+    );
+  }
+  if (
+    curRoute.sourceMeta?.kind === 'requirement' ||
+    curRoute.requirementIds.length > 0
+  ) {
+    const reqIds =
+      curRoute.sourceMeta?.kind === 'requirement'
+        ? curRoute.sourceMeta.requirementIds
+        : curRoute.requirementIds;
+    return buildRequirementRoute(
+      reqIds,
+      curRoute.title,
+      curRoute.subtitle,
+      data,
+      nextState,
+      startPt,
+      mode
+    );
+  }
+  const cats = Array.from(
+    new Set(curRoute.stops.map((s) => s.marker.categoryKey))
+  );
+  return buildCategoryRoute(
+    cats,
+    curRoute.title,
+    curRoute.subtitle,
+    data,
+    nextState,
+    startPt,
+    curRoute.requirementIds,
+    mode
+  );
+}
 
 function celebrate(): void {
   const reducedMotion =
@@ -266,55 +328,7 @@ export function App() {
         const startPt = nextCustomStart
           ? { x: nextCustomStart.x, y: nextCustomStart.y, label: 'Custom Start' }
           : null;
-
-        let rebuilt: ActiveRoute | null = null;
-        if (curRoute.sourceMeta?.kind === 'regional_sweep') {
-          rebuilt = buildRegionalCombinedRoute(
-            curRoute.sourceMeta.zoneId,
-            data,
-            nextState,
-            startPt
-          );
-        } else if (curRoute.sourceMeta?.kind === 'categories') {
-          rebuilt = buildCategoryRoute(
-            curRoute.sourceMeta.categoryKeys,
-            curRoute.title,
-            curRoute.subtitle,
-            data,
-            nextState,
-            startPt,
-            curRoute.sourceMeta.requirementIds ?? curRoute.requirementIds
-          );
-        } else if (
-          curRoute.sourceMeta?.kind === 'requirement' ||
-          curRoute.requirementIds.length > 0
-        ) {
-          const reqIds =
-            curRoute.sourceMeta?.kind === 'requirement'
-              ? curRoute.sourceMeta.requirementIds
-              : curRoute.requirementIds;
-          rebuilt = buildRequirementRoute(
-            reqIds,
-            curRoute.title,
-            curRoute.subtitle,
-            data,
-            nextState,
-            startPt
-          );
-        } else {
-          const cats = Array.from(
-            new Set(curRoute.stops.map((s) => s.marker.categoryKey))
-          );
-          rebuilt = buildCategoryRoute(
-            cats,
-            curRoute.title,
-            curRoute.subtitle,
-            data,
-            nextState,
-            startPt,
-            curRoute.requirementIds
-          );
-        }
+        const rebuilt = rebuildNonOrderedRoute(curRoute, data, nextState, startPt);
 
         activateRoute(rebuilt);
         toast.success(
@@ -330,6 +344,52 @@ export function App() {
           ? 'Start point set — routes you start will begin here.'
           : 'Custom start point cleared.'
       );
+    },
+    [activateRoute]
+  );
+
+  const handleChangeTravelMode = useCallback(
+    (nextMode: TravelMode) => {
+      const nextState: AppState = {
+        ...stateRef.current,
+        settings: { ...stateRef.current.settings, travelMode: nextMode },
+      };
+      setState(nextState);
+
+      const curRoute = activeRouteRef.current;
+      const data = mapDataRef.current;
+      if (curRoute && !curRoute.ordered && data) {
+        const curStop =
+          curRoute.currentIndex > 0 ? curRoute.stops[curRoute.currentIndex] : null;
+        const startPt = curStop
+          ? {
+              x: curStop.marker.x,
+              y: curStop.marker.y,
+              label: curStop.marker.name,
+            }
+          : nextState.settings.customStart
+            ? {
+                x: nextState.settings.customStart.x,
+                y: nextState.settings.customStart.y,
+                label: 'Custom Start',
+              }
+            : null;
+        const rebuilt = rebuildNonOrderedRoute(curRoute, data, nextState, startPt);
+        activateRoute(rebuilt);
+        if (rebuilt) {
+          const label =
+            rebuilt.resolvedVehicle === 'boat'
+              ? 'Boat'
+              : rebuilt.resolvedVehicle === 'heli'
+                ? 'Heli'
+                : 'Car';
+          toast.info(
+            nextMode === 'auto'
+              ? `Route updated: Auto (${label})`
+              : `Route updated for ${label}`
+          );
+        }
+      }
     },
     [activateRoute]
   );
@@ -443,10 +503,8 @@ export function App() {
       const start = { x: marker.x, y: marker.y, label: marker.name };
       const curRoute = activeRouteRef.current;
       if (curRoute && !curRoute.ordered && curRoute.requirementIds.length > 0) {
-        const rebuilt = buildRequirementRoute(
-          curRoute.requirementIds,
-          curRoute.title,
-          curRoute.subtitle,
+        const rebuilt = rebuildNonOrderedRoute(
+          curRoute,
           data,
           nextState,
           start
@@ -470,7 +528,8 @@ export function App() {
           def.tip,
           data,
           nextState,
-          start
+          start,
+          nextState.settings.travelMode
         );
         activateRoute(route);
       } else {
@@ -480,7 +539,9 @@ export function App() {
           'Shortest path from selected marker',
           data,
           nextState,
-          start
+          start,
+          [],
+          nextState.settings.travelMode
         );
         activateRoute(route);
       }
@@ -644,7 +705,8 @@ export function App() {
           step.zoneId,
           mapData,
           state,
-          start
+          start,
+          state.settings.travelMode
         );
         activateRoute(
           route,
@@ -661,7 +723,8 @@ export function App() {
           mapData,
           state,
           start,
-          step.requirementIds
+          step.requirementIds,
+          state.settings.travelMode
         );
         activateRoute(
           route,
@@ -677,7 +740,8 @@ export function App() {
           step.subtitle,
           mapData,
           state,
-          start
+          start,
+          state.settings.travelMode
         );
         activateRoute(route, 'This requirement is already complete!');
       }
@@ -720,7 +784,9 @@ export function App() {
             def.subtitle,
             mapData,
             state,
-            getStartPoint()
+            getStartPoint(),
+            [],
+            state.settings.travelMode
           );
       activateRoute(route, `All stops for "${def.title}" are already completed!`);
     },
@@ -966,7 +1032,8 @@ export function App() {
             def.tip,
             mapData,
             state,
-            getStartPoint()
+            getStartPoint(),
+            state.settings.travelMode
           );
           activateRoute(route, `${def.title} is already complete!`);
         }}
@@ -1042,7 +1109,9 @@ export function App() {
             `${keys.length} active map categories`,
             mapData,
             state,
-            getStartPoint()
+            getStartPoint(),
+            [],
+            state.settings.travelMode
           );
           activateRoute(
             route,
@@ -1128,7 +1197,8 @@ export function App() {
             zoneId,
             mapData,
             state,
-            getStartPoint()
+            getStartPoint(),
+            state.settings.travelMode
           );
           activateRoute(
             route,
@@ -1148,6 +1218,7 @@ export function App() {
           setState((prev) => ({ ...prev, visibleCategories: nextVis }));
           toast.info(`Showing ${def.title} on map`);
         }}
+        onChangeTravelMode={handleChangeTravelMode}
       />
 
       <main id="map-container" className="relative h-full w-full">
@@ -1268,6 +1339,8 @@ export function App() {
           sidebarCollapsed={sidebarCollapsed}
           pickingStart={pickingStart}
           hasCustomStart={Boolean(state.settings.customStart)}
+          travelMode={state.settings.travelMode}
+          onChangeTravelMode={handleChangeTravelMode}
           onTogglePickStart={() =>
             pickingStart ? setPickingStart(false) : beginPickStart()
           }
@@ -1361,7 +1434,8 @@ export function App() {
             'vice_metro',
             mapData,
             state,
-            getStartPoint()
+            getStartPoint(),
+            state.settings.travelMode
           );
           activateRoute(
             route,

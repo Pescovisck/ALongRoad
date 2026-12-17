@@ -6,26 +6,71 @@ import {
   ChevronRight,
   ChevronUp,
   Crosshair,
+  Footprints,
   Lightbulb,
   List,
   MapPin,
   Maximize2,
   Navigation,
+  Plane,
+  Ship,
   X,
 } from 'lucide-react';
 import {
   compassBearing,
   formatDistance,
-  gameDistance,
 } from '../config/mapConfig';
 import { resolveCategoryColor } from '../config/markerColors';
 import { CHECKLIST_REQUIREMENTS_MAP } from '../data/checklistData';
 import { computeProgress, isMarkerCompleted } from '../state/store';
-import type { ActiveRoute, AppState, LoadedMapData } from '../types';
+import type {
+  ActiveRoute,
+  AppState,
+  LegSegmentMode,
+  LoadedMapData,
+  ResolvedVehicle,
+  RouteStop,
+  TravelMode,
+} from '../types';
 import { CategoryIconBadge } from './CategoryIconBadge';
+import { TravelModeSelector } from './TravelModeSelector';
 import { getBorderBeamGradient } from './magic/BorderBeam';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+
+function formatLegModesSummary(
+  stop: RouteStop,
+  resolvedVehicle?: ResolvedVehicle
+): string {
+  const segs = stop.legSegments;
+  if (!segs || segs.length === 0) return '';
+  const orderedUnique: LegSegmentMode[] = [];
+  for (const s of segs) {
+    if (!orderedUnique.includes(s.mode)) {
+      orderedUnique.push(s.mode);
+    }
+  }
+  if (orderedUnique.length === 0) return '';
+
+  const labelFor = (mode: LegSegmentMode, idx: number, total: number): string => {
+    if (mode === 'road') return 'Road';
+    if (mode === 'water') return 'Boat';
+    if (mode === 'air') return total === 1 ? 'Heli direct' : 'Heli';
+    // 'offroad'
+    if (resolvedVehicle === 'boat') return 'Shore / On foot';
+    return idx === 0 && total === 1 ? 'Off-road / Foot' : 'Off-road / Foot';
+  };
+
+  if (orderedUnique.length === 1) {
+    const only = orderedUnique[0];
+    if (only === 'road') return 'via road';
+    if (only === 'water') return 'by water';
+    if (only === 'air') return 'by air';
+    return resolvedVehicle === 'boat' ? 'shore / on foot' : 'off-road / on foot';
+  }
+
+  return `(${orderedUnique.map((m, i) => labelFor(m, i, orderedUnique.length)).join(' → ')})`;
+}
 
 function cleanMarkup(text: string): string {
   return text.replace(/\[\[([^\]]+)\]\]/g, '$1');
@@ -49,6 +94,8 @@ export function StepHud({
   sidebarCollapsed,
   pickingStart,
   hasCustomStart,
+  travelMode,
+  onChangeTravelMode,
   onTogglePickStart,
   onPrev,
   onCompleteAndNext,
@@ -65,6 +112,8 @@ export function StepHud({
   sidebarCollapsed: boolean;
   pickingStart: boolean;
   hasCustomStart: boolean;
+  travelMode: TravelMode;
+  onChangeTravelMode: (mode: TravelMode) => void;
   onTogglePickStart: () => void;
   onPrev: () => void;
   onCompleteAndNext: () => void;
@@ -91,24 +140,58 @@ export function StepHud({
 
   let remainingDist = 0;
   for (let i = route.currentIndex + 1; i < route.stops.length; i++) {
-    remainingDist += gameDistance(
-      route.stops[i - 1].marker.x,
-      route.stops[i - 1].marker.y,
-      route.stops[i].marker.x,
-      route.stops[i].marker.y
-    );
+    remainingDist += route.stops[i].legDistance;
   }
+
+  const modeSuffix = route.ordered
+    ? ''
+    : formatLegModesSummary(stop, route.resolvedVehicle) ||
+      (route.resolvedVehicle === 'boat'
+        ? 'by water'
+        : route.resolvedVehicle === 'heli'
+          ? 'by air'
+          : 'via road');
 
   let legInfo = 'Starting Stop';
   if (route.currentIndex > 0) {
     const prev = route.stops[route.currentIndex - 1].marker;
-    const d = gameDistance(prev.x, prev.y, m.x, m.y);
     const dir = compassBearing(prev.x, prev.y, m.x, m.y);
-    legInfo = `${formatDistance(d)} ${dir} from Stop #${route.currentIndex}`;
+    legInfo = `${formatDistance(stop.legDistance)} ${dir}${modeSuffix ? ` ${modeSuffix}` : ''} from Stop #${route.currentIndex}`;
   } else if (route.startPoint) {
-    const d = gameDistance(route.startPoint.x, route.startPoint.y, m.x, m.y);
     const dir = compassBearing(route.startPoint.x, route.startPoint.y, m.x, m.y);
-    legInfo = `${formatDistance(d)} ${dir} from Start`;
+    legInfo = `${formatDistance(stop.legDistance)} ${dir}${modeSuffix ? ` ${modeSuffix}` : ''} from Start`;
+  }
+
+  const showWaterCrossing =
+    !route.ordered && Boolean(stop.legRequiresWaterCrossing);
+  const showOffroad =
+    !route.ordered && !showWaterCrossing && Boolean(stop.legHasOffroad);
+  const showShorterByHeli =
+    !route.ordered &&
+    route.resolvedVehicle === 'car' &&
+    !stop.legRequiresWaterCrossing &&
+    (stop.legDetourRatio ?? 1) >= 2.2 &&
+    stop.legDistance >= 2500;
+
+  // Collect segment modes present across active & remaining legs for the compact map legend
+  const activeModesSet = new Set<LegSegmentMode>();
+  if (!route.ordered) {
+    for (let i = Math.max(0, route.currentIndex); i < route.stops.length; i++) {
+      const segs = route.stops[i].legSegments;
+      if (!segs) continue;
+      for (const s of segs) {
+        activeModesSet.add(s.mode);
+      }
+    }
+    if (activeModesSet.size === 0) {
+      activeModesSet.add(
+        route.resolvedVehicle === 'heli'
+          ? 'air'
+          : route.resolvedVehicle === 'boat'
+            ? 'water'
+            : 'road'
+      );
+    }
   }
 
   let reqProgress: { title: string; current: number; target: number } | null =
@@ -271,6 +354,56 @@ export function StepHud({
 
       {!collapsed && (
         <div className="p-3">
+          {!route.ordered && (
+            <div className="mb-2 space-y-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#a89bc0]">
+                  Vehicle
+                </span>
+                <TravelModeSelector
+                  mode={travelMode}
+                  resolvedVehicle={route.resolvedVehicle}
+                  onChange={onChangeTravelMode}
+                  compact
+                  idPrefix="hud-travel-mode"
+                />
+              </div>
+              <div
+                aria-label="Route segment legend"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.06] pt-1 text-[10px] font-medium text-[#b9add0]"
+              >
+                {activeModesSet.has('road') && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-[2.5px] w-3.5 rounded-full bg-[#ff4fa3]" />
+                    Road
+                  </span>
+                )}
+                {activeModesSet.has('offroad') && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-0 w-3.5 border-t-[2.5px] border-dashed border-[#f59e0b]" />
+                    {route.resolvedVehicle === 'boat' ? 'Shore / Foot' : 'Off-road / Foot'}
+                  </span>
+                )}
+                {activeModesSet.has('water') && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`h-0 w-3.5 border-t-[2.5px] border-[#00d4ff] ${
+                        route.resolvedVehicle === 'boat' ? 'border-solid' : 'border-dashed'
+                      }`}
+                    />
+                    {route.resolvedVehicle === 'boat' ? 'Boat' : 'Boat transfer'}
+                  </span>
+                )}
+                {activeModesSet.has('air') && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-0 w-3.5 border-t-[2.5px] border-dashed border-[#c084fc]" />
+                    Heli
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="mb-2.5 flex items-start gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -289,9 +422,48 @@ export function StepHud({
                 {formatStopLabel(route.currentIndex + 1, m.name)}
               </h4>
 
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#2ee59d]">
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#2ee59d]">
                 <Navigation className="h-3 w-3 shrink-0" />
                 <span>{legInfo}</span>
+                {showWaterCrossing && (
+                  <>
+                    <Badge variant="cyan" className="text-[10px]">
+                      <Ship className="h-3 w-3" /> Boat crossing
+                    </Badge>
+                    <button
+                      type="button"
+                      onClick={() => onChangeTravelMode('heli')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#c084fc]/45 bg-[#c084fc]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#e9d5ff] transition-colors hover:bg-[#c084fc]/25"
+                      title="Recalculate remaining route by Helicopter"
+                    >
+                      <Plane className="h-2.5 w-2.5" /> Try Heli
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeTravelMode('boat')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#00d4ff]/45 bg-[#00d4ff]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7cebff] transition-colors hover:bg-[#00d4ff]/25"
+                      title="Recalculate remaining route by Boat"
+                    >
+                      <Ship className="h-2.5 w-2.5" /> Try Boat
+                    </button>
+                  </>
+                )}
+                {showOffroad && (
+                  <Badge
+                    variant="gold"
+                    className="border-[#f59e0b]/45 bg-[#f59e0b]/15 text-[10px] text-[#fbbf24]"
+                  >
+                    <Footprints className="h-3 w-3" />{' '}
+                    {route.resolvedVehicle === 'boat'
+                      ? 'Shore / On foot'
+                      : 'Off-road / Foot'}
+                  </Badge>
+                )}
+                {showShorterByHeli && (
+                  <Badge variant="gold" className="text-[10px]">
+                    Shorter by Heli
+                  </Badge>
+                )}
               </div>
 
               {cleanDesc && (
