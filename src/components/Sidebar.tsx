@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import {
   ChevronLeft,
-  HardDriveDownload,
   HelpCircle,
+  QrCode,
   Search,
 } from 'lucide-react';
 import { computeProgress } from '../state/store';
@@ -33,6 +33,7 @@ export function Sidebar({
   currentTab,
   collapsed,
   pickingStart,
+  syncPeerCount,
   dataError,
   onRetryLoad,
   onChangeTab,
@@ -75,6 +76,7 @@ export function Sidebar({
   currentTab: SidebarTab;
   collapsed: boolean;
   pickingStart: boolean;
+  syncPeerCount: number;
   dataError: string | null;
   onRetryLoad: () => void;
   onChangeTab: (tab: SidebarTab) => void;
@@ -192,15 +194,28 @@ export function Sidebar({
               </Button>
               <Button
                 size="sm"
-                variant="cyan"
+                variant={syncPeerCount > 0 ? 'secondary' : 'cyan'}
                 id="open-storage-btn"
                 onClick={onOpenBackupModal}
-                title="Save & Restore Progress"
-                aria-label="Save & Restore Progress"
-                className="h-7 rounded-full px-2.5 text-[11.5px]"
+                title="QR Sync & Backup Progress"
+                aria-label="QR Sync & Backup Progress"
+                className={`h-7 rounded-full px-2.5 text-[11.5px] ${
+                  syncPeerCount > 0
+                    ? 'border-[#2ee59d]/55 bg-[#2ee59d]/15 text-[#2ee59d] hover:bg-[#2ee59d]/25'
+                    : ''
+                }`}
               >
-                <HardDriveDownload className="h-3.5 w-3.5" />
-                Backup
+                {syncPeerCount > 0 ? (
+                  <>
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#2ee59d]" />
+                    Live ({syncPeerCount})
+                  </>
+                ) : (
+                  <>
+                    <QrCode className="h-3.5 w-3.5" />
+                    Sync
+                  </>
+                )}
               </Button>
               <Button
                 size="icon"
