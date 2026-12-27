@@ -44,6 +44,17 @@ import {
   saveStateImmediate,
   summarizeStateStorage,
 } from './state/store';
+import {
+  createP2PSyncSession,
+  decodeSnapshotPayload,
+  generateQrDataUrl,
+  generateSyncCredentials,
+  parseSyncHash,
+  type P2PSyncMode,
+  type P2PSyncSession,
+  type SyncRole,
+  type SyncStatus,
+} from './sync/p2pSync';
 import type {
   ActiveRoute,
   AppState,
@@ -144,6 +155,15 @@ export function App() {
   const [dataError, setDataError] = useState<string | null>(null);
 
   const [storageOpen, setStorageOpen] = useState(false);
+  const [storageInitialTab, setStorageInitialTab] = useState<'sync' | 'backup'>('sync');
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncRole, setSyncRole] = useState<SyncRole | null>(null);
+  const [syncMode, setSyncMode] = useState<P2PSyncMode>('merge');
+  const [syncPeerCount, setSyncPeerCount] = useState(0);
+  const [syncQrDataUrl, setSyncQrDataUrl] = useState<string | null>(null);
+  const [syncUrl, setSyncUrl] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [pickingStart, setPickingStart] = useState(false);
@@ -184,6 +204,19 @@ export function App() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapCtrlRef = useRef<MapController | null>(null);
   const prevTotalPctRef = useRef(0);
+  const prevStateRef = useRef<AppState>(state);
+  const syncSessionRef = useRef<P2PSyncSession | null>(null);
+  const syncEpochRef = useRef(0);
+  const pendingP2PJoinRef = useRef<{ roomId: string; password: string } | null>(
+    null
+  );
+  const consumedSnapPayloadsRef = useRef<Set<string>>(new Set());
+  const syncModeRef = useRef<P2PSyncMode>(syncMode);
+  syncModeRef.current = syncMode;
+  const syncRoleRef = useRef<SyncRole | null>(syncRole);
+  syncRoleRef.current = syncRole;
+  const syncPeerCountRef = useRef(syncPeerCount);
+  syncPeerCountRef.current = syncPeerCount;
 
   // Refs for latest state/callbacks used inside MapController event listeners
   const stateRef = useRef(state);
@@ -629,6 +662,227 @@ export function App() {
     }
   }, []);
 
+  const stopSyncSession = useCallback(async () => {
+    syncEpochRef.current += 1;
+    pendingP2PJoinRef.current = null;
+    const prev = syncSessionRef.current;
+    syncSessionRef.current = null;
+    setSyncStatus('idle');
+    setSyncRole(null);
+    setSyncPeerCount(0);
+    setSyncQrDataUrl(null);
+    setSyncUrl(null);
+    setSyncError(null);
+    if (prev) {
+      await prev.leave();
+    }
+  }, []);
+
+  const startHostSyncSession = useCallback(async (modeOverride?: P2PSyncMode) => {
+    const mode = modeOverride ?? syncModeRef.current;
+    const epoch = ++syncEpochRef.current;
+    pendingP2PJoinRef.current = null;
+    const prev = syncSessionRef.current;
+    syncSessionRef.current = null;
+    if (prev) await prev.leave();
+    if (syncEpochRef.current !== epoch) return;
+
+    const { roomId, password } = generateSyncCredentials();
+    setSyncMode(mode);
+    setSyncRole('host');
+    setSyncStatus('starting');
+    setSyncPeerCount(0);
+    setSyncError(null);
+    setSyncQrDataUrl(null);
+
+    try {
+      const session = await createP2PSyncSession({
+        role: 'host',
+        roomId,
+        password,
+        initialHostSyncMode: mode,
+        getState: () => stateRef.current,
+        onStatusChange: (status, peerCount, error) => {
+          if (syncEpochRef.current !== epoch) return;
+          setSyncStatus(status);
+          setSyncPeerCount(peerCount);
+          setSyncError(error ?? null);
+        },
+        onStateMerged: (nextState, reason) => {
+          if (syncEpochRef.current !== epoch) return;
+          saveStateImmediate(nextState);
+          prevStateRef.current = nextState;
+          setState(nextState);
+          setLastSyncedAt(Date.now());
+          if (reason === 'merge') {
+            toast.success('Synced & merged with other device!');
+          } else if (reason === 'send') {
+            toast.success('Sent progress to other device!');
+          } else if (reason === 'pull') {
+            toast.success('Pulled progress from other device!');
+          }
+        },
+      });
+      if (syncEpochRef.current !== epoch) {
+        await session.leave();
+        return;
+      }
+      syncSessionRef.current = session;
+      setSyncUrl(session.syncUrl);
+
+      const qr = await generateQrDataUrl(session.syncUrl);
+      if (syncEpochRef.current !== epoch) return;
+      setSyncQrDataUrl(qr);
+    } catch (err) {
+      if (syncEpochRef.current !== epoch) return;
+      setSyncStatus('error');
+      setSyncError(
+        err instanceof Error ? err.message : 'Failed to start QR sync session.'
+      );
+    }
+  }, []);
+
+  const joinGuestSyncSession = useCallback(
+    async (roomId: string, password: string) => {
+      const epoch = ++syncEpochRef.current;
+      const prev = syncSessionRef.current;
+      syncSessionRef.current = null;
+      if (prev) await prev.leave();
+      if (syncEpochRef.current !== epoch) return;
+
+      setSyncRole('guest');
+      setSyncStatus('connecting');
+      setSyncPeerCount(0);
+      setSyncError(null);
+      setSyncQrDataUrl(null);
+      setSyncUrl(null);
+
+      try {
+        const session = await createP2PSyncSession({
+          role: 'guest',
+          roomId,
+          password,
+          getState: () => stateRef.current,
+          onStatusChange: (status, peerCount, error) => {
+            if (syncEpochRef.current !== epoch) return;
+            setSyncStatus(status);
+            setSyncPeerCount(peerCount);
+            setSyncError(error ?? null);
+          },
+          onStateMerged: (nextState, reason) => {
+            if (syncEpochRef.current !== epoch) return;
+            saveStateImmediate(nextState);
+            prevStateRef.current = nextState;
+            setState(nextState);
+            setLastSyncedAt(Date.now());
+            if (reason === 'merge') {
+              toast.success('Synced & merged with other device!');
+            } else if (reason === 'send') {
+              toast.success('Synced progress from host device!');
+            } else if (reason === 'pull') {
+              toast.success('Sent progress to host device!');
+            }
+          },
+        });
+        if (syncEpochRef.current !== epoch) {
+          await session.leave();
+          return;
+        }
+        syncSessionRef.current = session;
+        setSyncUrl(session.syncUrl);
+      } catch (err) {
+        if (syncEpochRef.current !== epoch) return;
+        setSyncStatus('error');
+        setSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to join QR sync session.'
+        );
+      }
+    },
+    []
+  );
+
+  const handleChangeSyncMode = useCallback((mode: P2PSyncMode) => {
+    setSyncMode(mode);
+    syncSessionRef.current?.setHostSyncMode(mode);
+  }, []);
+
+  // Push local progress changes to connected P2P peers
+  useEffect(() => {
+    const prev = prevStateRef.current;
+    prevStateRef.current = state;
+    if (syncPeerCount > 0 && syncSessionRef.current) {
+      syncSessionRef.current.pushLocalState(state, prev);
+    }
+  }, [state, syncPeerCount]);
+
+  // Handle incoming #sync-p2p=... or #sync-snap=... URL fragments (StrictMode-safe)
+  useEffect(() => {
+    const handleSyncHash = async () => {
+      const parsed = parseSyncHash(window.location.hash);
+      if (parsed) {
+        // Clear secret/data fragment immediately from address bar & history
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + window.location.search
+        );
+
+        if (parsed.kind === 'p2p') {
+          pendingP2PJoinRef.current = {
+            roomId: parsed.roomId,
+            password: parsed.password,
+          };
+        } else if (parsed.kind === 'snapshot') {
+          if (consumedSnapPayloadsRef.current.has(parsed.payload)) return;
+          consumedSnapPayloadsRef.current.add(parsed.payload);
+          try {
+            const incoming = await decodeSnapshotPayload(parsed.payload);
+            const merged = mergeAppStates(stateRef.current, incoming);
+            saveStateImmediate(merged);
+            prevStateRef.current = merged;
+            setState(merged);
+            setLastSyncedAt(Date.now());
+            toast.success('Merged progress from sync link!');
+          } catch (err) {
+            toast.error(
+              err instanceof Error
+                ? err.message
+                : 'Could not import snapshot sync link.'
+            );
+          }
+          return;
+        }
+      }
+
+      const pending = pendingP2PJoinRef.current;
+      if (pending) {
+        setStorageInitialTab('sync');
+        setStorageOpen(true);
+        await joinGuestSyncSession(pending.roomId, pending.password);
+      }
+    };
+
+    void handleSyncHash();
+    const onHashChange = () => {
+      void handleSyncHash();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [joinGuestSyncSession]);
+
+  // Clean up active WebRTC sync session on unmount
+  useEffect(() => {
+    return () => {
+      syncEpochRef.current += 1;
+      void syncSessionRef.current?.leave();
+      syncSessionRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     bootstrapData();
   }, [bootstrapData]);
@@ -1009,6 +1263,7 @@ export function App() {
         currentTab={currentTab}
         collapsed={sidebarCollapsed}
         pickingStart={pickingStart}
+        syncPeerCount={syncPeerCount}
         dataError={dataError}
         onRetryLoad={bootstrapData}
         onChangeTab={setCurrentTab}
@@ -1017,7 +1272,10 @@ export function App() {
         }}
         onStartPickStart={beginPickStart}
         onCancelPickStart={() => setPickingStart(false)}
-        onOpenBackupModal={() => setStorageOpen(true)}
+        onOpenBackupModal={() => {
+          setStorageInitialTab('sync');
+          setStorageOpen(true);
+        }}
         onOpenAboutModal={() => setAboutOpen(true)}
         onOpenCommandPalette={() => setCmdkOpen(true)}
         onStartStepRoute={handleStartStepRoute}
@@ -1410,11 +1668,33 @@ export function App() {
 
       <StorageDialog
         open={storageOpen}
-        onOpenChange={setStorageOpen}
+        initialTab={storageInitialTab}
+        onOpenChange={(open) => {
+          setStorageOpen(open);
+          if (
+            !open &&
+            syncRoleRef.current === 'host' &&
+            syncPeerCountRef.current === 0
+          ) {
+            void stopSyncSession();
+          }
+        }}
         state={state}
         mapData={mapData}
         onImportJson={handleImportJson}
         onResetProgress={handleResetProgress}
+        syncStatus={syncStatus}
+        syncRole={syncRole}
+        syncMode={syncMode}
+        syncPeerCount={syncPeerCount}
+        syncQrDataUrl={syncQrDataUrl}
+        syncUrl={syncUrl}
+        syncError={syncError}
+        lastSyncedAt={lastSyncedAt}
+        onStartHostSync={() => void startHostSyncSession()}
+        onNewHostQr={() => void startHostSyncSession(syncModeRef.current)}
+        onChangeSyncMode={handleChangeSyncMode}
+        onDisconnectSync={() => void stopSyncSession()}
       />
 
       <AboutDialog
@@ -1491,7 +1771,10 @@ export function App() {
         onToggleMapStyle={() =>
           setMapStyle(state.settings.mapStyle === 'day' ? 'night' : 'day')
         }
-        onOpenBackup={() => setStorageOpen(true)}
+        onOpenBackup={() => {
+          setStorageInitialTab('backup');
+          setStorageOpen(true);
+        }}
         onShowAll100={handleShowAll100}
         onHideAll={handleHideAll}
       />
