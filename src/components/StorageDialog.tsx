@@ -509,14 +509,13 @@ export function StorageDialog({
                           Connecting to host device…
                         </h3>
                         <p className="mt-1 max-w-[340px] text-xs text-[#b9add0]">
-                          Establishing an encrypted peer-to-peer WebRTC link. Keep
-                          both tabs open for a moment.
+                          Connecting over an encrypted sync channel. Keep both
+                          tabs open for a moment.
                         </p>
                         {slowConnectHint && (
                           <p className="mt-2 max-w-[350px] rounded-md border border-[#ffd166]/40 bg-[#ffd166]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#ffd166]">
                             Still connecting… Make sure the host QR tab is still
-                            open, or use Offline Snapshot Link below if this
-                            network blocks WebRTC.
+                            open, or try Offline Snapshot Link below.
                           </p>
                         )}
                       </div>
@@ -584,8 +583,9 @@ export function StorageDialog({
               </div>
               <p className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.06] pt-2 text-[10.5px] text-[#9b8db4]">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#2ee59d]" />
-                End-to-end encrypted peer-to-peer (WebRTC). No account or server
-                stores your progress.
+                End-to-end encrypted (AES-256-GCM) over ephemeral relays. Works
+                on Wi-Fi &amp; mobile data; no account or server stores your
+                progress.
               </p>
             </section>
           </div>
