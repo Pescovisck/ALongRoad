@@ -2,6 +2,37 @@ export type MapStyleId = 'day' | 'night';
 
 export type SidebarTab = 'route' | 'checklist' | 'secrets' | 'explore';
 
+export type TrophyTier = 'platinum' | 'gold' | 'silver' | 'bronze';
+
+export type TrophyCategory =
+  | 'platinum'
+  | 'story'
+  | 'completion'
+  | 'activities'
+  | 'combat'
+  | 'location';
+
+export interface TrophyMapLocation {
+  x: number;
+  y: number;
+  z?: number;
+  placeName: string;
+  hint: string;
+}
+
+export interface TrophyDef {
+  id: string;
+  name: string;
+  tier: TrophyTier;
+  gamerscore?: number;
+  hidden: boolean;
+  category: TrophyCategory;
+  description: string;
+  guide: string;
+  missableNote?: string;
+  mapLocation?: TrophyMapLocation;
+}
+
 export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kalaga';
 
 export type TravelMode = 'auto' | 'car' | 'heli' | 'boat';
@@ -221,6 +252,7 @@ export interface AppState {
   completedMeditationsPartner: Record<string, true>;
   completedMissions: Record<string, true>;
   completedVideoGames: Record<string, true>;
+  completedTrophies: Record<string, true>;
   manualCounts: Record<string, number>;
   visibleCategories: Record<string, true>;
   customPins: CustomPin[];

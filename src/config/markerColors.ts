@@ -131,6 +131,7 @@ export const CATEGORY_COLORS: Record<string, string> = {
   kitty_litter_labs: '#22c55e',
   kirk_effigy: '#fb7185',
   native_kenton_relics: '#f59e0b',
+  achievement_locations: '#ffd166',
 
   // GTADB Landmarks (CC BY 4.0)
   gtadb_enterable: '#2ee59d',

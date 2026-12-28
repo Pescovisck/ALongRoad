@@ -68,6 +68,10 @@ export function Sidebar({
   onStartSampleSecret,
   onStartSecretRoute,
   onFilterSecretRoute,
+  onToggleTrophy,
+  onLocateTrophyMarker,
+  onShowTrophiesOnMap,
+  onRouteTrophyLocations,
   onChangeTravelMode,
 }: {
   state: AppState;
@@ -113,6 +117,10 @@ export function Sidebar({
   onStartSampleSecret: () => void;
   onStartSecretRoute: (def: SecretRouteDef) => void;
   onFilterSecretRoute: (def: SecretRouteDef) => void;
+  onToggleTrophy: (trophyId: string) => void;
+  onLocateTrophyMarker: (trophyId: string) => void;
+  onShowTrophiesOnMap: () => void;
+  onRouteTrophyLocations: () => void;
   onChangeTravelMode: (mode: TravelMode) => void;
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -356,9 +364,14 @@ export function Sidebar({
             <SecretsTab
               state={state}
               data={data}
+              snap={snap}
               activeRoute={activeRoute}
               onStartSecretRoute={onStartSecretRoute}
               onFilterSecretRoute={onFilterSecretRoute}
+              onToggleTrophy={onToggleTrophy}
+              onLocateTrophyMarker={onLocateTrophyMarker}
+              onShowTrophiesOnMap={onShowTrophiesOnMap}
+              onRouteTrophyLocations={onRouteTrophyLocations}
             />
           )}
           {currentTab === 'explore' && (

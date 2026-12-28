@@ -5,6 +5,11 @@ import {
   gameToLngLat,
 } from '../config/mapConfig';
 import { resolveCategoryColor } from '../config/markerColors';
+import {
+  ACHIEVEMENT_CATEGORY_KEY,
+  getTrophyMarkerId,
+  PINNED_TROPHIES,
+} from './trophiesData';
 import type {
   DistrictLabel,
   GameMarker,
@@ -379,6 +384,55 @@ export async function loadCoreMapData(
   const markersById = new Map<string, GameMarker>();
 
   ingestDatasets(datasetResults, enJson, categoriesByKey, markersById);
+
+  // Inject synthetic toggleable layer for the 8 location-based trophies/achievements
+  if (PINNED_TROPHIES.length > 0) {
+    const achCat: MarkerCategory = {
+      key: ACHIEVEMENT_CATEGORY_KEY,
+      name: 'Trophy & Achievement Spots',
+      groupKey: 'easter_eggs',
+      groupName: 'Easter Eggs',
+      icon: 'easter_eggs_blip',
+      color: '#ffd166',
+      collectible: true,
+      markers: [],
+    };
+    for (const trophy of PINNED_TROPHIES) {
+      const loc = trophy.mapLocation!;
+      const [lng, lat] = gameToLngLat(loc.x, loc.y);
+      const region = assignRegion(loc.x, loc.y);
+      const tierLabel =
+        trophy.tier.charAt(0).toUpperCase() + trophy.tier.slice(1);
+      const marker: GameMarker = {
+        id: getTrophyMarkerId(trophy.id),
+        key: trophy.id,
+        categoryKey: ACHIEVEMENT_CATEGORY_KEY,
+        groupKey: 'easter_eggs',
+        name: trophy.name,
+        description: `${tierLabel} Trophy${trophy.hidden ? ' (Hidden)' : ''} • ${loc.placeName} — ${trophy.description}`,
+        hint: loc.hint,
+        icon: 'easter_eggs_blip',
+        color: '#ffd166',
+        scale: 0.52,
+        collectible: true,
+        x: loc.x,
+        y: loc.y,
+        z: loc.z ?? 0,
+        lng,
+        lat,
+        screenshotUrl: null,
+        regionId: region.regionId,
+        regionName: region.regionName,
+        zoneId: region.zoneId,
+        zoneName: region.zoneName,
+        uniqueTitle: null,
+        source: 'gtavimap',
+      };
+      achCat.markers.push(marker);
+      markersById.set(marker.id, marker);
+    }
+    categoriesByKey.set(ACHIEVEMENT_CATEGORY_KEY, achCat);
+  }
 
   const categories = Array.from(categoriesByKey.values()).filter(
     (c) => c.markers.length > 0
