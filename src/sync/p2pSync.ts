@@ -23,6 +23,7 @@ export interface SyncRemovedDiff {
   completedMeditationsPartner?: string[];
   completedMissions?: string[];
   completedVideoGames?: string[];
+  completedTrophies?: string[];
   customPinIds?: string[];
 }
 
@@ -33,6 +34,7 @@ interface CompactProgress {
   mp?: string[];
   ms?: string[];
   vg?: string[];
+  t?: string[];
   mc?: Record<string, number>;
   cp?: CustomPin[];
 }
@@ -73,6 +75,7 @@ const TRUE_MAP_KEYS = [
   'completedMeditationsPartner',
   'completedMissions',
   'completedVideoGames',
+  'completedTrophies',
 ] as const;
 
 const textEncoder = new TextEncoder();
@@ -175,6 +178,8 @@ function packCompactProgress(state: AppState): CompactProgress {
   if (ms.length > 0) out.ms = ms;
   const vg = Object.keys(state.completedVideoGames);
   if (vg.length > 0) out.vg = vg;
+  const t = Object.keys(state.completedTrophies);
+  if (t.length > 0) out.t = t;
   if (Object.keys(state.manualCounts).length > 0) {
     out.mc = state.manualCounts;
   }
@@ -207,6 +212,7 @@ function unpackCompactProgress(raw: unknown): AppState {
     completedMeditationsPartner: listToMap(obj.mp),
     completedMissions: listToMap(obj.ms),
     completedVideoGames: listToMap(obj.vg),
+    completedTrophies: listToMap(obj.t),
     manualCounts: obj.mc ?? {},
     customPins: Array.isArray(obj.cp) ? obj.cp : [],
   });
@@ -417,6 +423,7 @@ export function progressFingerprint(state: AppState): string {
     mp: sortedKeys(state.completedMeditationsPartner),
     ms: sortedKeys(state.completedMissions),
     vg: sortedKeys(state.completedVideoGames),
+    t: sortedKeys(state.completedTrophies),
     mc: manualEntries,
     cp: pinEntries,
   });
@@ -430,6 +437,7 @@ function hasAnyRemoved(diff: SyncRemovedDiff): boolean {
       diff.completedMeditationsPartner?.length ||
       diff.completedMissions?.length ||
       diff.completedVideoGames?.length ||
+      diff.completedTrophies?.length ||
       diff.customPinIds?.length
   );
 }
@@ -514,6 +522,7 @@ export function applyRemovedDiff(
     completedMeditationsPartner: { ...state.completedMeditationsPartner },
     completedMissions: { ...state.completedMissions },
     completedVideoGames: { ...state.completedVideoGames },
+    completedTrophies: { ...state.completedTrophies },
     customPins: state.customPins,
   };
 

@@ -25,6 +25,11 @@ import {
   loadDeferredGtadbLandmarks,
   loadDeferredVehicleSpawns,
 } from './data/dataLoader';
+import {
+  ACHIEVEMENT_CATEGORY_KEY,
+  getTrophyMarkerId,
+  TROPHIES_BY_ID,
+} from './data/trophiesData';
 import { MapController, type MapCallbacks } from './map/MapController';
 import {
   buildCategoryRoute,
@@ -256,10 +261,18 @@ export function App() {
         }
       }
 
+      let nextTrophies = prevState.completedTrophies;
+      if (marker.categoryKey === ACHIEVEMENT_CATEGORY_KEY) {
+        nextTrophies = { ...prevState.completedTrophies };
+        if (nextDone) nextTrophies[marker.key] = true;
+        else delete nextTrophies[marker.key];
+      }
+
       return {
         ...prevState,
         completedMarkers: nextCompleted,
         completedSubItems: nextSub,
+        completedTrophies: nextTrophies,
       };
     },
     []
@@ -1475,6 +1488,69 @@ export function App() {
           for (const k of def.categoryKeys) nextVis[k] = true;
           setState((prev) => ({ ...prev, visibleCategories: nextVis }));
           toast.info(`Showing ${def.title} on map`);
+        }}
+        onToggleTrophy={(trophyId) => {
+          const def = TROPHIES_BY_ID.get(trophyId);
+          setState((prev) => {
+            const nextTrophies = { ...prev.completedTrophies };
+            const markerId = def?.mapLocation
+              ? getTrophyMarkerId(trophyId)
+              : null;
+            const currentlyDone =
+              Boolean(nextTrophies[trophyId]) ||
+              Boolean(markerId && prev.completedMarkers[markerId]);
+            const nextDone = !currentlyDone;
+            if (nextDone) nextTrophies[trophyId] = true;
+            else delete nextTrophies[trophyId];
+
+            let nextMarkers = prev.completedMarkers;
+            if (markerId) {
+              nextMarkers = { ...prev.completedMarkers };
+              if (nextDone) nextMarkers[markerId] = true;
+              else delete nextMarkers[markerId];
+            }
+
+            return {
+              ...prev,
+              completedTrophies: nextTrophies,
+              completedMarkers: nextMarkers,
+            };
+          });
+        }}
+        onLocateTrophyMarker={(trophyId) => {
+          const marker = mapData?.markersById.get(getTrophyMarkerId(trophyId));
+          if (!marker) {
+            toast.info('Map data is still loading — try again in a moment.');
+            return;
+          }
+          if (typeof window !== 'undefined' && window.innerWidth <= 760) {
+            setSidebarCollapsed(true);
+          }
+          handleSelectMarker(marker);
+        }}
+        onShowTrophiesOnMap={() => {
+          setState((prev) => ({
+            ...prev,
+            visibleCategories: { [ACHIEVEMENT_CATEGORY_KEY]: true },
+          }));
+          toast.info('Showing 8 Trophy & Achievement Spots on map');
+        }}
+        onRouteTrophyLocations={() => {
+          if (!mapData) return;
+          const route = buildCategoryRoute(
+            [ACHIEVEMENT_CATEGORY_KEY],
+            'Location Trophies & Achievements',
+            'Fastest path across all 8 location-based trophy spots',
+            mapData,
+            state,
+            getStartPoint(),
+            [],
+            state.settings.travelMode
+          );
+          activateRoute(
+            route,
+            'All 8 location-based trophies are already completed!'
+          );
         }}
         onChangeTravelMode={handleChangeTravelMode}
       />

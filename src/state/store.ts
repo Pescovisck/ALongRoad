@@ -49,6 +49,7 @@ export function createDefaultState(): AppState {
     completedMeditationsPartner: {},
     completedMissions: {},
     completedVideoGames: {},
+    completedTrophies: {},
     manualCounts: {},
     visibleCategories: defaultVisible,
     customPins: [],
@@ -76,6 +77,7 @@ export function loadState(): AppState {
       completedMeditationsPartner: parsed.completedMeditationsPartner || {},
       completedMissions: parsed.completedMissions || {},
       completedVideoGames: parsed.completedVideoGames || {},
+      completedTrophies: parsed.completedTrophies || {},
       manualCounts: parsed.manualCounts || {},
       visibleCategories: parsed.visibleCategories || def.visibleCategories,
       customPins: Array.isArray(parsed.customPins) ? parsed.customPins : [],
@@ -367,6 +369,7 @@ const KNOWN_STATE_KEYS = [
   'completedMeditationsPartner',
   'completedMissions',
   'completedVideoGames',
+  'completedTrophies',
   'manualCounts',
   'visibleCategories',
   'customPins',
@@ -498,6 +501,7 @@ export function sanitizeAppState(raw: unknown): AppState {
     ),
     completedMissions: sanitizeTrueMap(candidate.completedMissions),
     completedVideoGames: sanitizeTrueMap(candidate.completedVideoGames),
+    completedTrophies: sanitizeTrueMap(candidate.completedTrophies),
     manualCounts: sanitizeManualCounts(candidate.manualCounts),
     visibleCategories:
       'visibleCategories' in candidate
@@ -578,6 +582,10 @@ export function mergeAppStates(current: AppState, incoming: AppState): AppState 
     completedVideoGames: {
       ...current.completedVideoGames,
       ...incoming.completedVideoGames,
+    },
+    completedTrophies: {
+      ...current.completedTrophies,
+      ...incoming.completedTrophies,
     },
     manualCounts,
     visibleCategories: {
