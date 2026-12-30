@@ -5,9 +5,28 @@ import type {
   TrophyDef,
   TrophyTier,
 } from '../types';
-import { GANG_OP_CATEGORIES } from './checklistData';
+import {
+  CARD_SET_CATEGORIES,
+  GANG_OP_CATEGORIES,
+  STICK_UP_CATEGORIES,
+  STUNT_CATEGORIES,
+  UNIQUE_RACE_CATEGORIES,
+  WAINK_CATEGORIES,
+} from './checklistData';
 
 export const ACHIEVEMENT_CATEGORY_KEY = 'achievement_locations';
+
+export const ACTIVITY_VARIETY_CATEGORIES = [
+  'native_world_basketball_hoops',
+  'native_minigolf_venues',
+  'native_golf_courses',
+  'native_world_pool_tables',
+  'native_region_shooting_ranges',
+  'native_world_arcade_machines',
+  'native_fishing_hotspots',
+  'top_fun_drones',
+  'native_region_gyms',
+];
 
 export function getTrophyMarkerId(trophyId: string): string {
   return `${ACHIEVEMENT_CATEGORY_KEY}::${trophyId}`;
@@ -60,6 +79,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Complete 250 Stunts.',
     guide:
       'Complete any combination of 250 Stunt Jumps, Under Bridges, Knife Flights, or Base Jumps (100% checklist requires 300).',
+    mapAction: {
+      filterCategoryKeys: STUNT_CATEGORIES,
+      routeStrategy: 'stunts_250',
+      routeLabel: 'Route 250',
+    },
   },
   {
     id: 'the_shootist',
@@ -71,6 +95,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Earn a gold medal in all Shooting Range challenges.',
     guide:
       'Clear all 42 gold medal targets across Leonida shooting ranges (auto-synced with your Shooting Ranges checklist progress).',
+    mapAction: {
+      filterCategoryKeys: ['native_region_shooting_ranges'],
+      routeStrategy: 'categories',
+      routeLabel: 'Route Ranges',
+    },
   },
   {
     id: 'maximum_withdrawal',
@@ -82,6 +111,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Rob 5 Bank Vaults and escape.',
     guide:
       'Crack the vault at 5 Big Banks and lose your wanted level (auto-synced with vaults marked hit on the map).',
+    mapAction: {
+      filterCategoryKeys: ['big_banks'],
+      routeStrategy: 'vaults_5',
+      routeLabel: 'Route 5 Vaults',
+    },
   },
   {
     id: 'strangers_and_freaks',
@@ -105,6 +139,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Complete 3 Collectible Card sets.',
     guide:
       'Finish any 3 of the 18 Collectible Card sets (auto-synced with your Collectible Card sets progress).',
+    mapAction: {
+      filterCategoryKeys: CARD_SET_CATEGORIES,
+      routeStrategy: 'card_sets_3',
+      routeLabel: 'Route 3 Sets',
+    },
   },
   {
     id: 'you_wainker',
@@ -116,6 +155,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'WAiNK It at 100 locations.',
     guide:
       'Scan 100 WAiNK landmarks, curiosities, sculptures, tags, or billboards across Leonida.',
+    mapAction: {
+      filterCategoryKeys: WAINK_CATEGORIES,
+      routeStrategy: 'waink_100',
+      routeLabel: 'Route 100',
+    },
   },
 
   // Bronze — Story & Chapter Milestones (11)
@@ -238,6 +282,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Try each type of activity once.',
     guide:
       'Play one round of every major activity across Leonida (basketball, pool, golf, mini golf, shooting range, fishing, racing, drone race, arcade, gym, etc.).',
+    mapAction: {
+      filterCategoryKeys: ACTIVITY_VARIETY_CATEGORIES,
+      routeStrategy: 'one_per_activity',
+      routeLabel: 'Route 9 Spots',
+    },
   },
   {
     id: 'top_fun',
@@ -248,6 +297,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Win a Top Fun Drone Race at every location.',
     guide:
       'Finish 1st in all Top Fun Drone Trials around Leonida (auto-synced with the Drone Trials checklist).',
+    mapAction: {
+      filterCategoryKeys: ['top_fun_drones'],
+      routeStrategy: 'drone_trials',
+      routeLabel: 'Route Drones',
+    },
   },
   {
     id: 'earn_cash_not_kudos',
@@ -258,6 +312,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Win 20 different races.',
     guide:
       'Take 1st place in 20 unique races across Leonida (auto-synced with your Unique Races progress).',
+    mapAction: {
+      filterCategoryKeys: [...UNIQUE_RACE_CATEGORIES, 'racing_introductions'],
+      routeStrategy: 'races_20',
+      routeLabel: 'Route 20',
+    },
   },
   {
     id: 'baited_my_tackle',
@@ -269,6 +328,9 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Beat Cal in a fishing challenge.',
     guide:
       'Meet Cal at a fishing hotspot and beat his score in a head-to-head fishing challenge.',
+    mapAction: {
+      filterCategoryKeys: ['native_fishing_hotspots'],
+    },
   },
   {
     id: 'stick_fiddler',
@@ -279,6 +341,9 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Complete an arcade game.',
     guide:
       'Finish any arcade game cabinet (auto-synced when you check off an arcade game in the Checklist tab).',
+    mapAction: {
+      filterCategoryKeys: ['native_world_arcade_machines'],
+    },
   },
   {
     id: 'road_to_rehabilitation',
@@ -299,6 +364,15 @@ export const TROPHIES: TrophyDef[] = [
     category: 'activities',
     description: 'Complete the final mission for Kenton.',
     guide: "Finish Kenton's full optional side mission strand.",
+    mapAction: {
+      filterCategoryKeys: [
+        'native_kentons_treasures',
+        'native_underwater_discoveries',
+      ],
+      routeCategoryKeys: ['native_kentons_treasures'],
+      routeStrategy: 'categories',
+      routeLabel: 'Route Kenton',
+    },
   },
   {
     id: 'the_lone_rider',
@@ -319,6 +393,11 @@ export const TROPHIES: TrophyDef[] = [
     category: 'activities',
     description: 'Complete the final mission for Randy.',
     guide: "Finish Randy's full optional side mission strand.",
+    mapAction: {
+      filterCategoryKeys: ['randy_vehicles'],
+      routeStrategy: 'categories',
+      routeLabel: 'Route Randy',
+    },
   },
   {
     id: 'spin_on_this',
@@ -328,6 +407,11 @@ export const TROPHIES: TrophyDef[] = [
     category: 'activities',
     description: 'Complete the final mission for Tyrone.',
     guide: "Finish Tyrone's full optional side mission strand.",
+    mapAction: {
+      filterCategoryKeys: ['kitty_litter_labs'],
+      routeStrategy: 'categories',
+      routeLabel: 'Route Labs',
+    },
   },
   {
     id: 'positive_mental_attitude',
@@ -339,6 +423,11 @@ export const TROPHIES: TrophyDef[] = [
     guide:
       'Complete every meditation spot on the map (auto-synced with native_meditations markers).',
     missableNote: 'Chapter 1 meditation spot is missable — visit it before finishing Ch. 1.',
+    mapAction: {
+      filterCategoryKeys: ['native_meditations'],
+      routeStrategy: 'all_meditations',
+      routeLabel: 'Route All',
+    },
   },
   {
     id: 'fair_game',
@@ -370,6 +459,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Rob an Illegal Operation belonging to each gang.',
     guide:
       'Hit at least 1 Illegal Operation from each of the 8 gangs (auto-synced as you mark gang operations complete on the map).',
+    mapAction: {
+      filterCategoryKeys: GANG_OP_CATEGORIES,
+      routeStrategy: 'one_per_gang',
+      routeLabel: 'Route Gangs',
+    },
   },
   {
     id: 'dime_on_the_dollar',
@@ -381,6 +475,14 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Earn $250,000 laundering Marked Bills through your contacts.',
     guide:
       'Turn in Marked Bills from robberies and illegal operations to your contacts until you hit $250,000 laundered.',
+    mapAction: {
+      filterCategoryKeys: [
+        'big_banks',
+        'native_region_banks',
+        'native_region_payday_loans',
+        'contacts',
+      ],
+    },
   },
   {
     id: 'treat_yo_self',
@@ -391,6 +493,14 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Spend $100,000 across all shops.',
     guide:
       'Spend a cumulative $100,000 on clothes, weapons, mods, food, tattoos, and other shops.',
+    mapAction: {
+      filterCategoryKeys: [
+        'native_shops',
+        'native_gun_stores',
+        'native_mod_shops',
+        'native_hair_beauty',
+      ],
+    },
   },
   {
     id: 'the_goodtime_state',
@@ -410,6 +520,13 @@ export const TROPHIES: TrophyDef[] = [
     category: 'activities',
     description: 'Discover 100 vehicles.',
     guide: 'Scan 100 different vehicle models using the WAiNK app.',
+    mapAction: {
+      filterCategoryKeys: [
+        'standout_vehicles',
+        'rental_vehicles',
+        'native_wyman_cars',
+      ],
+    },
   },
   {
     id: 'little_boxes',
@@ -420,6 +537,11 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Purchase all 8 paid garage properties.',
     guide:
       'After Chapter 2 mission "Daily Driver", buy all 8 garage properties ($160,000 total) via the Vice City Real Estate app.',
+    mapAction: {
+      filterCategoryKeys: ['purchasable_garages'],
+      routeStrategy: 'garages_8',
+      routeLabel: 'Route 8',
+    },
   },
 
   // Bronze — Combat, Robberies & Partner Challenges (8)
@@ -433,6 +555,13 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Rob a jewelry store without being detected.',
     guide:
       'Wait for night/closed hours, disable cameras or slip in quietly using the Snap Gun from Yasmani, grab the loot, and leave undetected.',
+    mapAction: {
+      filterCategoryKeys: [
+        'native_high_end_jewelry_stores',
+        'native_low_end_jewelry_stores',
+        'native_jewelry_stores_unclassified',
+      ],
+    },
   },
   {
     id: 'a_classic_blitz_play',
@@ -456,6 +585,11 @@ export const TROPHIES: TrophyDef[] = [
       'Rob 3 shops back-to-back with your partner without losing your Wanted Level.',
     guide:
       'Bring Jason & Lucia together, hit 3 nearby convenience/liquor stores quickly in sequence while keeping your Wanted Level active.',
+    mapAction: {
+      filterCategoryKeys: STICK_UP_CATEGORIES,
+      routeStrategy: 'shops_cluster_3',
+      routeLabel: 'Route 3 Shops',
+    },
   },
   {
     id: 'hot_together',
@@ -478,6 +612,9 @@ export const TROPHIES: TrophyDef[] = [
     description: 'Take down 5 enemies in a single use of Combat Focus.',
     guide:
       'Trigger Combat Focus during a crowded shootout (e.g., an Illegal Operation or gang ambush) and eliminate 5 targets before the meter runs out.',
+    mapAction: {
+      filterCategoryKeys: GANG_OP_CATEGORIES,
+    },
   },
   {
     id: 'on_the_spot',
@@ -500,6 +637,9 @@ export const TROPHIES: TrophyDef[] = [
     description: 'A partnership with mass appeal.',
     guide:
       'Max out the Strength stat (Level 4) for both Jason and Lucia simultaneously by working out at gyms.',
+    mapAction: {
+      filterCategoryKeys: ['native_region_gyms'],
+    },
   },
   {
     id: 'actions_speak_louder',
@@ -653,6 +793,44 @@ export const TROPHIES_BY_ID = new Map<string, TrophyDef>(
 );
 
 export const PINNED_TROPHIES = TROPHIES.filter((t) => Boolean(t.mapLocation));
+
+export function getTrophyFilterCategories(
+  trophyId: string,
+  state: AppState,
+  data: LoadedMapData | null
+): { categoryKeys: string[]; note?: string } {
+  const trophy = TROPHIES_BY_ID.get(trophyId);
+  const action = trophy?.mapAction;
+  if (!action) return { categoryKeys: [] };
+
+  if (trophyId === 'dont_touch_my_deck' && data) {
+    const sets = CARD_SET_CATEGORIES.map((ck) => {
+      const cat = data.categoriesByKey.get(ck);
+      const total = cat?.markers.length ?? 0;
+      const done = cat
+        ? cat.markers.filter((m) => state.completedMarkers[m.id]).length
+        : 0;
+      return { ck, total, remaining: Math.max(0, total - done) };
+    }).filter((s) => s.total > 0);
+    const doneSets = sets.filter((s) => s.remaining === 0).length;
+    const needed = Math.max(0, 3 - doneSets);
+    if (needed > 0) {
+      const picked = sets
+        .filter((s) => s.remaining > 0)
+        .sort((a, b) => a.remaining - b.remaining)
+        .slice(0, needed)
+        .map((s) => s.ck);
+      if (picked.length > 0) {
+        return {
+          categoryKeys: picked,
+          note: `${picked.length} fastest incomplete card set${picked.length === 1 ? '' : 's'}`,
+        };
+      }
+    }
+  }
+
+  return { categoryKeys: action.filterCategoryKeys };
+}
 
 export interface TrophyStatus {
   trophy: TrophyDef;

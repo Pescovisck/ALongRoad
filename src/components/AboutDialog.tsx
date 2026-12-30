@@ -22,8 +22,8 @@ const FEATURE_OVERVIEW = [
     color: 'text-[#ff3b9a]',
   },
   {
-    title: 'Ordered Easter Eggs',
-    desc: 'Strict puzzle sequence guides with lever, keypad, and time cues in the HUD.',
+    title: 'Extras: Trophies & Secrets',
+    desc: 'All 55 trophies with custom routes/filters, ordered Easter eggs, and bonus collectibles.',
     icon: Sparkles,
     color: 'text-[#e879f9]',
   },

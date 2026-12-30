@@ -27,6 +27,7 @@ import {
 } from './data/dataLoader';
 import {
   ACHIEVEMENT_CATEGORY_KEY,
+  getTrophyFilterCategories,
   getTrophyMarkerId,
   TROPHIES_BY_ID,
 } from './data/trophiesData';
@@ -36,6 +37,7 @@ import {
   buildOrderedRoute,
   buildRegionalCombinedRoute,
   buildRequirementRoute,
+  buildTrophyRoute,
 } from './routing/routeOptimizer';
 import {
   computeProgress,
@@ -80,6 +82,15 @@ function rebuildNonOrderedRoute(
   startPt: { x: number; y: number; label?: string } | null
 ): ActiveRoute | null {
   const mode = nextState.settings.travelMode;
+  if (curRoute.sourceMeta?.kind === 'trophy') {
+    return buildTrophyRoute(
+      curRoute.sourceMeta.trophyId,
+      data,
+      nextState,
+      startPt,
+      mode
+    );
+  }
   if (curRoute.sourceMeta?.kind === 'regional_sweep') {
     return buildRegionalCombinedRoute(
       curRoute.sourceMeta.zoneId,
@@ -1550,6 +1561,37 @@ export function App() {
           activateRoute(
             route,
             'All 8 location-based trophies are already completed!'
+          );
+        }}
+        onRouteTrophy={(trophyId) => {
+          if (!mapData) return;
+          const route = buildTrophyRoute(
+            trophyId,
+            mapData,
+            state,
+            getStartPoint(),
+            state.settings.travelMode
+          );
+          activateRoute(
+            route,
+            'All required stops for this trophy are already completed!'
+          );
+        }}
+        onFilterTrophyMap={(trophyId) => {
+          const def = TROPHIES_BY_ID.get(trophyId);
+          const { categoryKeys, note } = getTrophyFilterCategories(
+            trophyId,
+            state,
+            mapData
+          );
+          if (categoryKeys.length === 0) return;
+          const nextVis: Record<string, true> = {};
+          for (const k of categoryKeys) nextVis[k] = true;
+          setState((prev) => ({ ...prev, visibleCategories: nextVis }));
+          toast.info(
+            note
+              ? `Showing ${note} for "${def?.name ?? 'trophy'}"`
+              : `Showing map spots for "${def?.name ?? 'trophy'}"`
           );
         }}
         onChangeTravelMode={handleChangeTravelMode}
