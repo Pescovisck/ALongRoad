@@ -72,6 +72,8 @@ export function Sidebar({
   onLocateTrophyMarker,
   onShowTrophiesOnMap,
   onRouteTrophyLocations,
+  onRouteTrophy,
+  onFilterTrophyMap,
   onChangeTravelMode,
 }: {
   state: AppState;
@@ -121,6 +123,8 @@ export function Sidebar({
   onLocateTrophyMarker: (trophyId: string) => void;
   onShowTrophiesOnMap: () => void;
   onRouteTrophyLocations: () => void;
+  onRouteTrophy: (trophyId: string) => void;
+  onFilterTrophyMap: (trophyId: string) => void;
   onChangeTravelMode: (mode: TravelMode) => void;
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -307,7 +311,7 @@ export function Sidebar({
                 Checklist
               </TabsTrigger>
               <TabsTrigger value="secrets" data-tab="secrets">
-                Secrets
+                Extras
               </TabsTrigger>
               <TabsTrigger value="explore" data-tab="explore">
                 Explore
@@ -372,6 +376,8 @@ export function Sidebar({
               onLocateTrophyMarker={onLocateTrophyMarker}
               onShowTrophiesOnMap={onShowTrophiesOnMap}
               onRouteTrophyLocations={onRouteTrophyLocations}
+              onRouteTrophy={onRouteTrophy}
+              onFilterTrophyMap={onFilterTrophyMap}
             />
           )}
           {currentTab === 'explore' && (

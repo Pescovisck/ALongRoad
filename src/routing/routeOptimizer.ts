@@ -6,8 +6,15 @@ import {
 } from '../config/mapConfig';
 import {
   CHECKLIST_REQUIREMENTS_MAP,
+  GANG_OP_CATEGORIES,
+  STICK_UP_CATEGORIES,
   STUNT_CATEGORIES,
+  UNIQUE_RACE_CATEGORIES,
 } from '../data/checklistData';
+import {
+  ACTIVITY_VARIETY_CATEGORIES,
+  TROPHIES_BY_ID,
+} from '../data/trophiesData';
 import {
   computeCardSets,
   computeProgress,
@@ -685,5 +692,337 @@ export function buildOrderedRoute(
     ordered: true,
     travelMode: 'auto',
     resolvedVehicle: 'heli',
+  };
+}
+
+/**
+ * Builds an optimized trophy-specific route honoring custom start point and
+ * travel mode. Supports partial-quota targets (e.g. 250 stunts, 5 vaults,
+ * 3 card sets, 1 op per gang, tightest 3-shop cluster, 1 spot per activity).
+ */
+export function buildTrophyRoute(
+  trophyId: string,
+  data: LoadedMapData,
+  state: AppState,
+  startPoint?: Point2D | null,
+  travelMode: TravelMode = 'auto'
+): ActiveRoute | null {
+  const trophy = TROPHIES_BY_ID.get(trophyId);
+  const action = trophy?.mapAction;
+  if (!trophy || !action?.routeStrategy) return null;
+
+  const strategy = action.routeStrategy;
+  const progress = computeProgress(state, data);
+  const seen = new Set<string>();
+  const markers: GameMarker[] = [];
+  const reqLookup = new Map<string, string>();
+  let reqIds: string[] = [];
+  let subtitle = trophy.description;
+  const routeCats = action.routeCategoryKeys ?? action.filterCategoryKeys;
+
+  const pushMarker = (m: GameMarker, linkedReqId?: string) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    markers.push(m);
+    if (linkedReqId) reqLookup.set(m.id, linkedReqId);
+  };
+
+  switch (strategy) {
+    case 'stunts_250': {
+      const current = progress.requirements.get('stunts')?.current ?? 0;
+      const needed = Math.max(0, 250 - current);
+      if (needed <= 0) return null;
+      for (const catKey of STUNT_CATEGORIES) {
+        const cat = data.categoriesByKey.get(catKey);
+        if (!cat) continue;
+        const incomplete = cat.markers.filter((m) => !state.completedMarkers[m.id]);
+        if (catKey === 'native_stunt_jumps') {
+          const stillNeeded = Math.max(0, needed - markers.length);
+          for (const m of pickDensestSubset(incomplete, stillNeeded, startPoint)) {
+            pushMarker(m, 'stunts');
+          }
+        } else {
+          for (const m of incomplete) {
+            if (markers.length >= needed) break;
+            pushMarker(m, 'stunts');
+          }
+        }
+        if (markers.length >= needed) break;
+      }
+      reqIds = ['stunts'];
+      subtitle = `${markers.length} closest stunts to reach 250`;
+      break;
+    }
+
+    case 'vaults_5': {
+      const bigBanks = data.categoriesByKey.get('big_banks');
+      if (!bigBanks) return null;
+      const done = bigBanks.markers.filter((m) => state.completedVaults[m.id]).length;
+      const needed = Math.max(0, 5 - done);
+      if (needed <= 0) return null;
+      const incomplete = bigBanks.markers.filter((m) => !state.completedVaults[m.id]);
+      for (const m of pickDensestSubset(incomplete, needed, startPoint)) {
+        pushMarker(m, 'vaults_hit');
+      }
+      reqIds = ['vaults_hit'];
+      subtitle = `${markers.length} nearest unhit bank vault${markers.length === 1 ? '' : 's'} (5 total)`;
+      break;
+    }
+
+    case 'card_sets_3': {
+      const sets = computeCardSets(state, data);
+      const doneSets = sets.filter((s) => s.isComplete).length;
+      const neededSets = Math.max(0, 3 - doneSets);
+      if (neededSets <= 0) return null;
+      const chosen = sets
+        .filter((s) => !s.isComplete)
+        .sort((a, b) => a.remaining - b.remaining)
+        .slice(0, neededSets);
+      for (const s of chosen) {
+        const cat = data.categoriesByKey.get(s.categoryKey);
+        if (!cat) continue;
+        for (const m of cat.markers) {
+          if (!state.completedMarkers[m.id]) {
+            pushMarker(m, 'collectible_card_sets');
+          }
+        }
+      }
+      reqIds = ['collectible_card_sets'];
+      subtitle = `${chosen.length} smallest incomplete set${chosen.length === 1 ? '' : 's'} (${markers.length} cards)`;
+      break;
+    }
+
+    case 'waink_100': {
+      for (const m of getOptimalMarkersForRequirement(
+        'waink_locations',
+        data,
+        state,
+        startPoint
+      )) {
+        pushMarker(m, 'waink_locations');
+      }
+      reqIds = ['waink_locations'];
+      subtitle = `${markers.length} nearest WAiNK locations`;
+      break;
+    }
+
+    case 'drone_trials': {
+      for (const m of getOptimalMarkersForRequirement(
+        'drone_trials',
+        data,
+        state,
+        startPoint
+      )) {
+        pushMarker(m, 'drone_trials');
+      }
+      reqIds = ['drone_trials'];
+      subtitle = `${markers.length} remaining Top Fun Drone spots`;
+      break;
+    }
+
+    case 'races_20': {
+      const current = progress.requirements.get('unique_races')?.current ?? 0;
+      const needed = Math.max(0, 20 - current);
+      if (needed <= 0) return null;
+      const pool: GameMarker[] = [];
+      const poolSeen = new Set<string>();
+      for (const ck of UNIQUE_RACE_CATEGORIES) {
+        const cat = data.categoriesByKey.get(ck);
+        if (!cat) continue;
+        for (const m of cat.markers) {
+          if (!isMarkerCompleted(state, m, data) && !poolSeen.has(m.id)) {
+            poolSeen.add(m.id);
+            pool.push(m);
+          }
+        }
+      }
+      for (const m of pickDensestSubset(pool, needed, startPoint)) {
+        pushMarker(m, 'unique_races');
+      }
+      reqIds = ['unique_races'];
+      subtitle = `${markers.length} closest races to reach 20`;
+      break;
+    }
+
+    case 'all_meditations': {
+      const cat = data.categoriesByKey.get('native_meditations');
+      if (cat) {
+        for (const m of cat.markers) {
+          if (!isMarkerCompleted(state, m, data)) {
+            pushMarker(m);
+          }
+        }
+      }
+      subtitle = `${markers.length} remaining meditation spots`;
+      break;
+    }
+
+    case 'one_per_gang': {
+      const remainingCats = GANG_OP_CATEGORIES.map((ck) =>
+        data.categoriesByKey.get(ck)
+      ).filter((cat): cat is NonNullable<typeof cat> => {
+        if (!cat || cat.markers.length === 0) return false;
+        return !cat.markers.some((m) => isMarkerCompleted(state, m, data));
+      });
+      if (remainingCats.length === 0) return null;
+
+      let refX = startPoint?.x ?? 0;
+      let refY = startPoint?.y ?? 0;
+      if (!startPoint) {
+        let count = 0;
+        for (const cat of remainingCats) {
+          for (const m of cat.markers) {
+            refX += m.x;
+            refY += m.y;
+            count += 1;
+          }
+        }
+        if (count > 0) {
+          refX /= count;
+          refY /= count;
+        }
+      }
+
+      for (const cat of remainingCats) {
+        let best: GameMarker | null = null;
+        let bestDist = Infinity;
+        for (const m of cat.markers) {
+          if (isMarkerCompleted(state, m, data)) continue;
+          const d = gameDistance(refX, refY, m.x, m.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = m;
+          }
+        }
+        if (best) pushMarker(best);
+      }
+      subtitle = `1 closest operation for each of ${markers.length} remaining gang${markers.length === 1 ? '' : 's'}`;
+      break;
+    }
+
+    case 'garages_8': {
+      const cat = data.categoriesByKey.get('purchasable_garages');
+      if (!cat) return null;
+      const done = cat.markers.filter((m) => isMarkerCompleted(state, m, data)).length;
+      const needed = Math.max(0, 8 - done);
+      if (needed <= 0) return null;
+      const incomplete = cat.markers.filter((m) => !isMarkerCompleted(state, m, data));
+      for (const m of pickDensestSubset(incomplete, needed, startPoint)) {
+        pushMarker(m);
+      }
+      subtitle = `${markers.length} remaining garage propert${markers.length === 1 ? 'y' : 'ies'} to buy`;
+      break;
+    }
+
+    case 'shops_cluster_3': {
+      // Include all shops regardless of completion so the 3-in-a-row challenge
+      // always picks the tightest possible trio.
+      const allShops: GameMarker[] = [];
+      const shopSeen = new Set<string>();
+      for (const ck of STICK_UP_CATEGORIES) {
+        const cat = data.categoriesByKey.get(ck);
+        if (!cat) continue;
+        for (const m of cat.markers) {
+          if (!shopSeen.has(m.id)) {
+            shopSeen.add(m.id);
+            allShops.push(m);
+          }
+        }
+      }
+      if (allShops.length === 0) return null;
+
+      if (startPoint) {
+        const nearest = [...allShops]
+          .sort(
+            (a, b) =>
+              gameDistance(startPoint.x, startPoint.y, a.x, a.y) -
+              gameDistance(startPoint.x, startPoint.y, b.x, b.y)
+          )
+          .slice(0, 3);
+        for (const m of nearest) pushMarker(m);
+        subtitle = '3 nearest shops to your start point';
+      } else {
+        let bestCluster: GameMarker[] = allShops.slice(0, 3);
+        let bestScore = Infinity;
+        for (const anchor of allShops) {
+          const others = allShops
+            .filter((o) => o !== anchor)
+            .map((o) => ({ m: o, d: gameDistance(anchor.x, anchor.y, o.x, o.y) }))
+            .sort((a, b) => a.d - b.d)
+            .slice(0, 2);
+          const score = others.reduce((sum, item) => sum + item.d, 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestCluster = [anchor, ...others.map((x) => x.m)];
+          }
+        }
+        for (const m of bestCluster) pushMarker(m);
+        subtitle = 'Tightest 3-shop cluster on the map';
+      }
+      break;
+    }
+
+    case 'one_per_activity': {
+      // Activity variety can be tried at any matching spot regardless of completion.
+      const refX = startPoint?.x ?? 0;
+      const refY = startPoint?.y ?? 0;
+      for (const ck of ACTIVITY_VARIETY_CATEGORIES) {
+        const cat = data.categoriesByKey.get(ck);
+        if (!cat || cat.markers.length === 0) continue;
+        let best: GameMarker | null = null;
+        let bestDist = Infinity;
+        for (const m of cat.markers) {
+          if (seen.has(m.id)) continue;
+          const d = gameDistance(refX, refY, m.x, m.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = m;
+          }
+        }
+        if (best) pushMarker(best);
+      }
+      subtitle = `1 closest spot per activity type (${markers.length} stops)`;
+      break;
+    }
+
+    case 'categories': {
+      for (const ck of routeCats) {
+        const cat = data.categoriesByKey.get(ck);
+        if (!cat) continue;
+        for (const m of cat.markers) {
+          if (!isMarkerCompleted(state, m, data)) {
+            pushMarker(m);
+          }
+        }
+      }
+      subtitle = `${markers.length} remaining spot${markers.length === 1 ? '' : 's'} for ${trophy.name}`;
+      break;
+    }
+  }
+
+  if (markers.length === 0) return null;
+
+  const resolvedVehicle = resolveTravelVehicle(travelMode, reqIds, routeCats);
+  const { stops, totalDistance } = optimizeTSP(
+    markers,
+    startPoint,
+    reqLookup.size > 0 ? reqLookup : undefined,
+    resolvedVehicle
+  );
+
+  return {
+    id: `trophy_${trophy.id}`,
+    title: `Trophy: ${trophy.name}`,
+    subtitle,
+    stops,
+    currentIndex: 0,
+    totalDistance,
+    startPoint: startPoint
+      ? { x: startPoint.x, y: startPoint.y, label: startPoint.label || 'Custom Start' }
+      : null,
+    requirementIds: reqIds,
+    travelMode,
+    resolvedVehicle,
+    sourceMeta: { kind: 'trophy', trophyId: trophy.id },
   };
 }

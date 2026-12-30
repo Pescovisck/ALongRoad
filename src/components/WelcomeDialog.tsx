@@ -33,8 +33,8 @@ const FEATURE_CARDS: Array<{
   },
   {
     tab: 'secrets',
-    title: 'Ordered Easter Eggs',
-    desc: 'Step-by-step mystery guides in exact puzzle order, with button, lever, and time cues.',
+    title: 'Extras: Trophies & Secrets',
+    desc: 'Track all 55 trophies with custom routes, ordered Easter eggs, and bonus collectibles.',
     accent: 'text-[#e879f9] border-[#a855f7]/35 bg-[#a855f7]/12',
     icon: Sparkles,
   },

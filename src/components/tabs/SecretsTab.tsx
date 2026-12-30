@@ -38,7 +38,7 @@ type SecretSectionKey =
   | 'easter_egg_tour'
   | 'bonus_collectibles';
 
-type TrophyFilter = 'all' | 'pinned' | 'todo' | 'hidden' | 'story';
+type TrophyFilter = 'all' | 'pinned' | 'routeable' | 'todo' | 'hidden' | 'story';
 
 const TIER_STYLES: Record<
   TrophyTier,
@@ -81,6 +81,8 @@ export function SecretsTab({
   onLocateTrophyMarker,
   onShowTrophiesOnMap,
   onRouteTrophyLocations,
+  onRouteTrophy,
+  onFilterTrophyMap,
 }: {
   state: AppState;
   data: LoadedMapData | null;
@@ -92,6 +94,8 @@ export function SecretsTab({
   onLocateTrophyMarker: (trophyId: string) => void;
   onShowTrophiesOnMap: () => void;
   onRouteTrophyLocations: () => void;
+  onRouteTrophy: (trophyId: string) => void;
+  onFilterTrophyMap: (trophyId: string) => void;
 }) {
   const [expandedSections, setExpandedSections] = useState<
     Record<SecretSectionKey, boolean>
@@ -127,6 +131,8 @@ export function SecretsTab({
     return trophySummary.statuses.filter((status) => {
       const { trophy, completed } = status;
       if (trophyFilter === 'pinned' && !trophy.mapLocation) return false;
+      if (trophyFilter === 'routeable' && !trophy.mapAction?.routeStrategy)
+        return false;
       if (trophyFilter === 'todo' && completed) return false;
       if (trophyFilter === 'hidden' && !trophy.hidden) return false;
       if (trophyFilter === 'story' && trophy.category !== 'story') return false;
@@ -146,6 +152,13 @@ export function SecretsTab({
     });
   }, [trophySummary.statuses, trophyFilter, trophyQuery]);
 
+  const routeableCount = useMemo(
+    () =>
+      trophySummary.statuses.filter((s) =>
+        Boolean(s.trophy.mapAction?.routeStrategy)
+      ).length,
+    [trophySummary.statuses]
+  );
   const hiddenCount = useMemo(
     () => trophySummary.statuses.filter((s) => s.trophy.hidden).length,
     [trophySummary.statuses]
@@ -294,6 +307,34 @@ export function SecretsTab({
                 <AlertTriangle className="h-3 w-3 shrink-0" />
                 <span>{trophy.missableNote}</span>
               </p>
+            )}
+
+            {trophy.mapAction && !isSpoilerMasked && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {trophy.mapAction.routeStrategy && (
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    disabled={!data}
+                    onClick={() => onRouteTrophy(trophy.id)}
+                    title={`Build optimized route for "${trophy.name}"`}
+                    className="h-6 border-[#00d4ff]/45 bg-[#00d4ff]/12 px-2 text-[10.5px] text-[#5ce1ff] hover:border-[#00d4ff] hover:bg-[#00d4ff]/20"
+                  >
+                    <Compass className="h-3 w-3" />{' '}
+                    {trophy.mapAction.routeLabel || 'Route'}
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  disabled={!data}
+                  onClick={() => onFilterTrophyMap(trophy.id)}
+                  title={`Show map spots for "${trophy.name}"`}
+                  className="h-6 px-2 text-[10.5px]"
+                >
+                  <Eye className="h-3 w-3" /> Filter Map
+                </Button>
+              </div>
             )}
 
             {isExpanded && !isSpoilerMasked && (
@@ -451,6 +492,7 @@ export function SecretsTab({
 
   const filterButtons: Array<{ id: TrophyFilter; label: string }> = [
     { id: 'all', label: `All (${trophySummary.total})` },
+    { id: 'routeable', label: `Routeable (${routeableCount})` },
     { id: 'pinned', label: `On Map (${trophySummary.pinnedCount})` },
     {
       id: 'todo',

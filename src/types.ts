@@ -20,6 +20,27 @@ export interface TrophyMapLocation {
   hint: string;
 }
 
+export type TrophyRouteStrategy =
+  | 'stunts_250'
+  | 'vaults_5'
+  | 'card_sets_3'
+  | 'waink_100'
+  | 'drone_trials'
+  | 'races_20'
+  | 'all_meditations'
+  | 'one_per_gang'
+  | 'garages_8'
+  | 'shops_cluster_3'
+  | 'one_per_activity'
+  | 'categories';
+
+export interface TrophyMapAction {
+  filterCategoryKeys: string[];
+  routeCategoryKeys?: string[];
+  routeStrategy?: TrophyRouteStrategy;
+  routeLabel?: string;
+}
+
 export interface TrophyDef {
   id: string;
   name: string;
@@ -31,6 +52,7 @@ export interface TrophyDef {
   guide: string;
   missableNote?: string;
   mapLocation?: TrophyMapLocation;
+  mapAction?: TrophyMapAction;
 }
 
 export type ZoneId = 'vice_metro' | 'south_keys' | 'west_gellhorn' | 'north_kalaga';
@@ -222,7 +244,8 @@ export interface ActiveRoute {
   sourceMeta?:
     | { kind: 'regional_sweep'; zoneId: ZoneId }
     | { kind: 'requirement'; requirementIds: string[] }
-    | { kind: 'categories'; categoryKeys: string[]; requirementIds?: string[] };
+    | { kind: 'categories'; categoryKeys: string[]; requirementIds?: string[] }
+    | { kind: 'trophy'; trophyId: string };
 }
 
 export interface CustomPin {

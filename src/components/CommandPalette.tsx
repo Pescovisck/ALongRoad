@@ -197,7 +197,7 @@ export function CommandPalette({
             </Command.Group>
 
             <Command.Group
-              heading="Secrets & Bonus Guides"
+              heading="Extras: Secrets & Bonus Guides"
               className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-[#a89bc0]"
             >
               {SECRET_ROUTES.filter(
