@@ -7,9 +7,11 @@ import {
 import {
   CHECKLIST_REQUIREMENTS_MAP,
   GANG_OP_CATEGORIES,
+  SNIPER_MIXTAPE_MARKER_KEYS,
   STICK_UP_CATEGORIES,
   STUNT_CATEGORIES,
   UNIQUE_RACE_CATEGORIES,
+  VAULT_PLAYLIST_MARKER_KEYS,
 } from '../data/checklistData';
 import {
   ACTIVITY_VARIETY_CATEGORIES,
@@ -195,7 +197,42 @@ export function getOptimalMarkersForRequirement(
     return pickDensestSubset(incomplete, spotsNeeded, startPoint);
   }
 
-  // 6. Multi-mission spots (Drone Trials & Unique Races)
+  // 6. Unique Playlists: 1 closest Vault poster (if not yet unlocked) + all remaining Sniper de la Perle posters
+  if (reqId === 'unique_playlists') {
+    const cat = data.categoriesByKey.get('native_unique_playlists');
+    if (!cat) return [];
+    const result: GameMarker[] = [];
+
+    const vaultDone = VAULT_PLAYLIST_MARKER_KEYS.some((k) =>
+      Boolean(state.completedMarkers[`native_unique_playlists::${k}`])
+    );
+    if (!vaultDone) {
+      const refX = startPoint?.x ?? -788;
+      const refY = startPoint?.y ?? 476;
+      const vaultKeySet = new Set<string>(VAULT_PLAYLIST_MARKER_KEYS);
+      const vaultMarkers = cat.markers
+        .filter((m) => vaultKeySet.has(m.key))
+        .sort(
+          (a, b) =>
+            gameDistance(a.x, a.y, refX, refY) -
+            gameDistance(b.x, b.y, refX, refY)
+        );
+      if (vaultMarkers.length > 0) {
+        result.push(vaultMarkers[0]);
+      }
+    }
+
+    const sniperKeySet = new Set<string>(SNIPER_MIXTAPE_MARKER_KEYS);
+    for (const m of cat.markers) {
+      if (sniperKeySet.has(m.key) && !state.completedMarkers[m.id]) {
+        result.push(m);
+      }
+    }
+
+    return result;
+  }
+
+  // 7. Multi-mission spots (Drone Trials & Unique Races)
   if (reqId === 'drone_trials' || reqId === 'unique_races') {
     const allIncomplete: GameMarker[] = [];
     let totalRemainingUnits = 0;

@@ -154,6 +154,7 @@ export type SyncMode =
   | 'vaults'
   | 'card_sets'
   | 'unique_titles'
+  | 'playlists'
   | 'meditations'
   | 'hybrid_optional'
   | 'manual_count'

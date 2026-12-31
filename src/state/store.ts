@@ -2,7 +2,9 @@ import {
   CARD_SET_CATEGORIES,
   CHECKLIST_REQUIREMENTS,
   GANG_OP_CATEGORIES,
+  SNIPER_MIXTAPE_MARKER_KEYS,
   STORY_MISSIONS,
+  VAULT_PLAYLIST_MARKER_KEYS,
   VIDEO_GAME_ITEMS,
 } from '../data/checklistData';
 import type {
@@ -194,6 +196,18 @@ export function getRequirementLinkedMarkerCompletedCount(
     return seenTitles.size + bookSwaps;
   }
 
+  if (req.syncMode === 'playlists') {
+    const cat = data.categoriesByKey.get('native_unique_playlists');
+    if (!cat) return 0;
+    const vaultDone = VAULT_PLAYLIST_MARKER_KEYS.some((k) =>
+      Boolean(state.completedMarkers[`native_unique_playlists::${k}`])
+    );
+    const sniperDone = SNIPER_MIXTAPE_MARKER_KEYS.every((k) =>
+      Boolean(state.completedMarkers[`native_unique_playlists::${k}`])
+    );
+    return (vaultDone ? 1 : 0) + (sniperDone ? 1 : 0);
+  }
+
   if (req.syncMode === 'meditations') {
     const medCat = data.categoriesByKey.get('native_meditations');
     if (!medCat) return 0;
@@ -289,7 +303,8 @@ export function computeProgress(
         break;
       }
       case 'vaults':
-      case 'unique_titles': {
+      case 'unique_titles':
+      case 'playlists': {
         current = getRequirementLinkedMarkerCompletedCount(def, state, data);
         break;
       }
