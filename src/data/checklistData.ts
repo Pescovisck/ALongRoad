@@ -259,6 +259,19 @@ export const STUNT_CATEGORIES = [
   'native_stunt_jumps',
 ];
 
+export const VAULT_PLAYLIST_MARKER_KEYS = [
+  'playlist_01',
+  'playlist_02',
+  'playlist_03',
+] as const;
+
+export const SNIPER_MIXTAPE_MARKER_KEYS = [
+  'playlist_04',
+  'playlist_05',
+  'playlist_06',
+  'playlist_07',
+] as const;
+
 export const CHECKLIST_REQUIREMENTS: ChecklistRequirementDef[] = [
   // TASKS (27%)
   {
@@ -516,14 +529,14 @@ export const CHECKLIST_REQUIREMENTS: ChecklistRequirementDef[] = [
   {
     id: 'unique_playlists',
     section: 'exploration',
-    title: '2 of 2 Unique Playlists Completed',
+    title: '2 of 2 Unique Playlists & Mixtapes Completed',
     weight: 1,
     target: 2,
     totalAvailable: 2,
     unit: 'count',
-    syncMode: 'markers',
+    syncMode: 'playlists',
     categoryKeys: ['native_unique_playlists'],
-    tip: 'Scan the specific music posters to unlock both Unique Playlists.',
+    tip: 'Scan any 1 of 3 posters inside The Vault nightclub (The Vault Radio) + all 4 "Sniper de la Perle" mixtape posters (Aunt Zola\'s Soul Food, Drip Drops, Twa Ponya Tattoo, Jack of Hearts) with the WAiNK app.',
   },
   {
     id: 'discovered_styles',
@@ -881,12 +894,12 @@ export const GUIDE_PHASES: GuidePhaseDef[] = [
       },
       {
         id: 'p4_playlists',
-        title: '2 of 2 Unique Playlists',
-        subtitle: '1.0% • Quick poster scans',
+        title: '2 of 2 Unique Playlists & Mixtapes',
+        subtitle: '1.0% • The Vault Radio (1/3) + Sniper de la Perle Mixtape (4/4)',
         requirementIds: ['unique_playlists'],
         routeKind: 'requirement',
         estPercentGain: '+1.0%',
-        tip: 'Scan the music posters with WAiNK.',
+        tip: 'Scan any 1 poster inside The Vault nightclub for The Vault Radio, plus all 4 "Sniper de la Perle" mixtape posters in La Perle & Crosstown using WAiNK.',
       },
       {
         id: 'p4_meditations',

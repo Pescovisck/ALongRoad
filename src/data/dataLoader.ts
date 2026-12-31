@@ -186,6 +186,45 @@ function parseMarkerSubItems(
   });
 }
 
+const VAULT_RADIO_DESC =
+  'Unique Playlist (1/2) — The Vault Radio secret station. Scan any 1 of 3 posters inside The Vault nightclub (Downtown) with the WAiNK app to unlock.';
+const SNIPER_MIXTAPE_DESC =
+  'Unique Playlist (2/2) — "The Sniper of La Perle" (Sniper de la Perle) 40-min mixtape hosted by Kodak Black & Michaël Brun. Scan all 4 posters (La Perle & Crosstown) with WAiNK to unlock under Radio > On Demand.';
+
+const PLAYLIST_MARKER_OVERRIDES: Record<
+  string,
+  { name: string; description: string }
+> = {
+  playlist_01: {
+    name: 'The Vault Radio (Playlist) — Top of Stairs',
+    description: VAULT_RADIO_DESC,
+  },
+  playlist_02: {
+    name: 'The Vault Radio (Playlist) — Entrance Hall',
+    description: VAULT_RADIO_DESC,
+  },
+  playlist_03: {
+    name: 'The Vault Radio (Playlist) — Behind DJ Booth',
+    description: VAULT_RADIO_DESC,
+  },
+  playlist_04: {
+    name: 'Sniper de la Perle (Mixtape) — Jack of Hearts',
+    description: `${SNIPER_MIXTAPE_DESC} (If "Watch the Real Dimez" triggers here, finish it first then return.)`,
+  },
+  playlist_05: {
+    name: 'Sniper de la Perle (Mixtape) — Drip Drops',
+    description: SNIPER_MIXTAPE_DESC,
+  },
+  playlist_06: {
+    name: 'Sniper de la Perle (Mixtape) — Twa Ponya Tattoo',
+    description: SNIPER_MIXTAPE_DESC,
+  },
+  playlist_07: {
+    name: "Sniper de la Perle (Mixtape) — Aunt Zola's Soul Food",
+    description: SNIPER_MIXTAPE_DESC,
+  },
+};
+
 function ingestDatasets(
   datasetResults: Array<{ id: string; data: unknown; isVehicleSpawn: boolean }>,
   en: Record<string, string>,
@@ -201,12 +240,14 @@ function ingestDatasets(
       const catKey = rawCat.key;
       const groupKey = rawCat.group || 'other';
       const catName =
-        lookupLocale(en, [
-          `base.${catKey}.name`,
-          `categories.${catKey}`,
-          `ui.categories.${catKey}`,
-          catKey,
-        ]) || humanizeKey(catKey);
+        catKey === 'native_unique_playlists'
+          ? 'Unique Playlists & Mixtapes'
+          : lookupLocale(en, [
+              `base.${catKey}.name`,
+              `categories.${catKey}`,
+              `ui.categories.${catKey}`,
+              catKey,
+            ]) || humanizeKey(catKey);
       const groupName =
         lookupLocale(en, [
           `ui.groups.${groupKey}`,
@@ -264,7 +305,12 @@ function ingestDatasets(
         if (markersById.has(id)) continue;
 
         const i18nBase = rawM.i18nKey || rawM.key;
+        const playlistOverride =
+          catKey === 'native_unique_playlists'
+            ? PLAYLIST_MARKER_OVERRIDES[rawM.key]
+            : undefined;
         const markerName =
+          playlistOverride?.name ||
           lookupLocale(en, [
             `base.${i18nBase}.name`,
             `base.${rawM.key}.name`,
@@ -272,9 +318,11 @@ function ingestDatasets(
               ? `base.${rawCat.markerNameI18nKey}.name`
               : undefined,
             i18nBase !== rawM.key ? i18nBase : undefined,
-          ]) || cat.name;
+          ]) ||
+          cat.name;
 
         const description =
+          playlistOverride?.description ||
           lookupLocale(en, [
             rawM.descriptionI18nKey
               ? `base.${rawM.descriptionI18nKey}.desc`
@@ -284,7 +332,8 @@ function ingestDatasets(
               : undefined,
             `base.${i18nBase}.desc`,
             `base.${rawM.key}.desc`,
-          ]) || defaultCatDesc;
+          ]) ||
+          defaultCatDesc;
 
         const hint = lookupLocale(en, [
           `base.${i18nBase}.hint`,
