@@ -19,6 +19,7 @@ import {
   renderTintedIconCanvas,
 } from '../lib/iconTint';
 import { CHECKLIST_REQUIREMENTS } from '../data/checklistData';
+import { getGangOpIntel } from '../data/gangOpValuablesData';
 import { findOrderedSecretByCategory } from '../data/secretsRoutesData';
 import {
   computeProgress,
@@ -1012,6 +1013,70 @@ export class MapController {
     );
     const prog = computeProgress(this.lastState, this.lastData);
 
+    const gangIntel = getGangOpIntel(marker);
+    const kindIcon = (kind: string) =>
+      kind === 'safe'
+        ? '🔐'
+        : kind === 'weapon'
+          ? '🔫'
+          : kind === 'watch'
+            ? '⌚'
+            : kind === 'vehicle'
+              ? '🚗'
+              : '💰';
+    const hasHiddenCode = Boolean(
+      gangIntel?.safeCodeIsNumeric || gangIntel?.doorCode
+    );
+    const gangIntelHtml = gangIntel
+      ? `<div class="popup-intel">
+           <div class="popup-intel-head">
+             <span class="popup-intel-title">🔒 Key Valuables${hasHiddenCode ? ' &amp; Code' : ''} <span class="popup-intel-count">${gangIntel.valuables.length}</span></span>
+             <button type="button" class="popup-intel-toggle" aria-expanded="false">Reveal</button>
+           </div>
+           <div class="popup-intel-body">
+             ${
+               gangIntel.safeCode
+                 ? `<div class="popup-intel-code-box">
+                      <div class="popup-intel-code-row">
+                        <span class="popup-intel-code-label">Safe Code</span>
+                        ${
+                          gangIntel.safeCodeIsNumeric
+                            ? `<button type="button" class="popup-code-reveal" data-code="${escapeHtml(gangIntel.safeCode)}" aria-expanded="false">•••• Reveal</button>`
+                            : `<span class="popup-intel-code-pill">${escapeHtml(gangIntel.safeCode)}</span>`
+                        }
+                      </div>
+                      ${gangIntel.safeCodeHint ? `<div class="popup-intel-code-hint">${escapeHtml(gangIntel.safeCodeHint)}</div>` : ''}
+                    </div>`
+                 : ''
+             }
+             ${
+               gangIntel.doorCode
+                 ? `<div class="popup-intel-code-box">
+                      <div class="popup-intel-code-row">
+                        <span class="popup-intel-code-label">Door Code</span>
+                        <button type="button" class="popup-code-reveal" data-code="${escapeHtml(gangIntel.doorCode)}" aria-expanded="false">•••• Reveal</button>
+                      </div>
+                      ${gangIntel.doorCodeHint ? `<div class="popup-intel-code-hint">${escapeHtml(gangIntel.doorCodeHint)}</div>` : ''}
+                    </div>`
+                 : ''
+             }
+             <ul class="popup-intel-list">
+               ${gangIntel.valuables
+                 .map(
+                   (v) => `<li class="popup-intel-item">
+                     <span class="popup-intel-icon" aria-hidden="true">${kindIcon(v.kind)}</span>
+                     <div class="popup-intel-item-text">
+                       <strong>${escapeHtml(v.name)}</strong>
+                       <span>${escapeHtml(v.location)}</span>
+                     </div>
+                   </li>`
+                 )
+                 .join('')}
+             </ul>
+           </div>
+         </div>`
+      : '';
+
     const container = document.createElement('div');
     container.className = 'marker-popup';
 
@@ -1047,6 +1112,7 @@ export class MapController {
       ${marker.description ? `<p class="popup-desc">${escapeHtml(marker.description.replace(/\[\[([^\]]+)\]\]/g, '$1'))}</p>` : ''}
       ${marker.realWorldRef ? `<p class="popup-realworld"><strong>Real-world:</strong> ${escapeHtml(marker.realWorldRef)}</p>` : ''}
       ${reqBadgesHtml ? `<div class="popup-reqs">${reqBadgesHtml}</div>` : ''}
+      ${gangIntelHtml}
       ${subItemsHtml}
       ${
         marker.screenshotUrl
@@ -1102,6 +1168,24 @@ export class MapController {
         }
       }, 30);
     };
+
+    const intelWrap = container.querySelector('.popup-intel');
+    const intelToggle = container.querySelector<HTMLButtonElement>('.popup-intel-toggle');
+    if (intelWrap && intelToggle) {
+      intelToggle.addEventListener('click', () => {
+        const nextOpen = intelWrap.classList.toggle('is-revealed');
+        intelToggle.textContent = nextOpen ? 'Hide' : 'Reveal';
+        intelToggle.setAttribute('aria-expanded', String(nextOpen));
+      });
+      container.querySelectorAll<HTMLButtonElement>('.popup-code-reveal').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const isOpen = btn.classList.toggle('is-revealed');
+          const code = btn.getAttribute('data-code') || '';
+          btn.textContent = isOpen ? code : '•••• Reveal';
+          btn.setAttribute('aria-expanded', String(isOpen));
+        });
+      });
+    }
 
     container.querySelectorAll<HTMLButtonElement>('.popup-subitem-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

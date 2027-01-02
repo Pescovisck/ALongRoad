@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -6,9 +6,13 @@ import {
   ChevronRight,
   ChevronUp,
   Crosshair,
+  Eye,
+  EyeOff,
   Footprints,
+  KeyRound,
   Lightbulb,
   List,
+  Lock,
   MapPin,
   Maximize2,
   Navigation,
@@ -22,6 +26,7 @@ import {
 } from '../config/mapConfig';
 import { resolveCategoryColor } from '../config/markerColors';
 import { CHECKLIST_REQUIREMENTS_MAP } from '../data/checklistData';
+import { getGangOpIntel } from '../data/gangOpValuablesData';
 import { computeProgress, isMarkerCompleted } from '../state/store';
 import type {
   ActiveRoute,
@@ -126,6 +131,16 @@ export function StepHud({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [showUpcomingList, setShowUpcomingList] = useState(false);
+  const [revealIntel, setRevealIntel] = useState(false);
+  const [revealSafeCode, setRevealSafeCode] = useState(false);
+  const [revealDoorCode, setRevealDoorCode] = useState(false);
+
+  const activeStopId = route?.stops[route.currentIndex]?.markerId ?? null;
+  useEffect(() => {
+    setRevealIntel(false);
+    setRevealSafeCode(false);
+    setRevealDoorCode(false);
+  }, [activeStopId]);
 
   if (!route || route.stops.length === 0) return null;
 
@@ -217,6 +232,7 @@ export function StepHud({
 
   const cleanDesc = m.description ? cleanMarkup(m.description) : '';
   const cleanHint = m.hint ? cleanMarkup(m.hint) : '';
+  const gangIntel = getGangOpIntel(m);
 
   return (
     <section
@@ -477,6 +493,138 @@ export function StepHud({
                   <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ffd166]" />
                   <span>{cleanHint}</span>
                 </p>
+              )}
+
+              {gangIntel && (
+                <div className="mt-1.5 overflow-hidden rounded-lg border border-[#ffd166]/35 bg-[#ffd166]/[0.06]">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#ffd166]">
+                      <Lock className="h-3 w-3 shrink-0" />
+                      <span>
+                        Key Valuables ({gangIntel.valuables.length})
+                        {gangIntel.safeCodeIsNumeric || gangIntel.doorCode
+                          ? ' & Code'
+                          : ''}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      id="hud-intel-toggle"
+                      onClick={() => setRevealIntel((v) => !v)}
+                      aria-expanded={revealIntel}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#ffd166]/45 bg-[#ffd166]/12 px-2 py-0.5 text-[10.5px] font-bold text-[#ffd166] transition-colors hover:bg-[#ffd166]/22"
+                    >
+                      {revealIntel ? (
+                        <>
+                          <EyeOff className="h-3 w-3" /> Hide
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="h-3 w-3" /> Reveal
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {revealIntel && (
+                    <div className="max-h-44 space-y-1.5 overflow-y-auto border-t border-white/10 bg-[#0f0a18]/75 px-2.5 py-2 text-[11px] vice-scroll">
+                      {gangIntel.safeCode && (
+                        <div className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#a89bc0]">
+                              <KeyRound className="h-3 w-3 text-[#ffd166]" />
+                              Safe Code
+                            </span>
+                            {gangIntel.safeCodeIsNumeric ? (
+                              <button
+                                type="button"
+                                onClick={() => setRevealSafeCode((v) => !v)}
+                                aria-expanded={revealSafeCode}
+                                className={`cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-bold transition-colors ${
+                                  revealSafeCode
+                                    ? 'border-[#ffd166]/60 bg-[#ffd166]/20 tracking-widest text-[#fff3c4]'
+                                    : 'border-dashed border-[#ffd166]/50 bg-[#ffd166]/10 text-[#ffd166] hover:bg-[#ffd166]/20'
+                                }`}
+                              >
+                                {revealSafeCode
+                                  ? gangIntel.safeCode
+                                  : '•••• Reveal'}
+                              </button>
+                            ) : (
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#f3effa]">
+                                {gangIntel.safeCode}
+                              </span>
+                            )}
+                          </div>
+                          {gangIntel.safeCodeHint && (
+                            <p className="mt-0.5 text-[10px] leading-snug text-[#a89bc0]">
+                              {gangIntel.safeCodeHint}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {gangIntel.doorCode && (
+                        <div className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#a89bc0]">
+                              <KeyRound className="h-3 w-3 text-[#ffd166]" />
+                              Door Code
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setRevealDoorCode((v) => !v)}
+                              aria-expanded={revealDoorCode}
+                              className={`cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-bold transition-colors ${
+                                revealDoorCode
+                                  ? 'border-[#ffd166]/60 bg-[#ffd166]/20 tracking-widest text-[#fff3c4]'
+                                  : 'border-dashed border-[#ffd166]/50 bg-[#ffd166]/10 text-[#ffd166] hover:bg-[#ffd166]/20'
+                              }`}
+                            >
+                              {revealDoorCode
+                                ? gangIntel.doorCode
+                                : '•••• Reveal'}
+                            </button>
+                          </div>
+                          {gangIntel.doorCodeHint && (
+                            <p className="mt-0.5 text-[10px] leading-snug text-[#a89bc0]">
+                              {gangIntel.doorCodeHint}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <ul className="space-y-1">
+                        {gangIntel.valuables.map((item) => (
+                          <li
+                            key={item.name}
+                            className="flex items-start gap-1.5 leading-snug"
+                          >
+                            <span aria-hidden="true" className="shrink-0">
+                              {item.kind === 'safe'
+                                ? '🔐'
+                                : item.kind === 'weapon'
+                                  ? '🔫'
+                                  : item.kind === 'watch'
+                                    ? '⌚'
+                                    : item.kind === 'vehicle'
+                                      ? '🚗'
+                                      : '💰'}
+                            </span>
+                            <div className="min-w-0">
+                              <strong className="block text-[#f3effa]">
+                                {item.name}
+                              </strong>
+                              <span className="block text-[10.5px] text-[#a89bc0]">
+                                {item.location}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               )}
 
               {reqProgress && (
