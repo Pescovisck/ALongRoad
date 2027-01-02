@@ -77,6 +77,24 @@ export interface MarkerSubItem {
   parTimeMs?: number;
 }
 
+export type KeyValuableKind = 'safe' | 'weapon' | 'watch' | 'vehicle' | 'loot';
+
+export interface GangOpValuableItem {
+  name: string;
+  kind: KeyValuableKind;
+  location: string;
+}
+
+export interface GangOpIntel {
+  markerKey: string;
+  safeCode?: string;
+  safeCodeIsNumeric?: boolean;
+  safeCodeHint?: string;
+  doorCode?: string;
+  doorCodeHint?: string;
+  valuables: GangOpValuableItem[];
+}
+
 export interface GameMarker {
   id: string; // `${categoryKey}::${key}`
   key: string;
